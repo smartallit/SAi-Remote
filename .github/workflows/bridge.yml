@@ -46,10 +46,15 @@ jobs:
           submodules: recursive
 
       - name: Install prerequisites
+        timeout-minutes: 30
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get install ca-certificates -y
-          sudo apt-get update -y
-          sudo apt-get install -y \
+          # SAi: apt on the runner sometimes hangs; time-box each try and retry
+          apt_try() { for i in 1 2 3; do sudo timeout 420 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 "$@" && return 0; echo "apt try $i failed"; sleep 10; done; return 1; }
+          apt_try install ca-certificates -y
+          apt_try update -y
+          apt_try install -y \
             clang \
             cmake \
             curl \

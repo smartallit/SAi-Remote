@@ -1,4 +1,5 @@
 name: Build SAi-Remote Linux
+# SAi: bridge apt step is time-boxed (see bridge.yml)
 run-name: Build SAi-Remote Linux
 on:
   push:
