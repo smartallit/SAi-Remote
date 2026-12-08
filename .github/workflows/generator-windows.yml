@@ -3,7 +3,7 @@ run-name: Build SAi-Remote Windows
 on:
   push:
     branches: [sai-build]
-    paths: ['sai-config/**', '.github/**']
+    paths: ['sai-config/**', '.github/actions/**', '.github/workflows/generator-windows.yml', '.github/workflows/fetch-encrypted-secrets.yml']
   workflow_dispatch:
     inputs:
       version:

@@ -3,7 +3,7 @@ run-name: Build SAi-Remote Linux
 on:
   push:
     branches: [sai-build]
-    paths: ['sai-config/**', '.github/**']
+    paths: ['sai-config/**', '.github/actions/**', '.github/workflows/generator-linux.yml', '.github/workflows/fetch-encrypted-secrets.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -261,6 +261,7 @@ jobs:
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
             cp "$RUNNER_TEMP/sai/icon.png" ./res/icon.png
+            cp "$RUNNER_TEMP/sai/logo.png" ./sai-logo.png
             mv ./res/32x32.png ./res/32x32.png.bak
             mv ./res/64x64.png ./res/64x64.png.bak
             mv ./res/128x128.png ./res/128x128.png.bak
@@ -612,7 +613,7 @@ jobs:
               cp ./custom_.txt "flutter/tmpdeb/usr/share/${{ env.appname }}/custom_.txt"
             fi
             if [[ "${{ env.logolink_url }}" != "false" ]]; then
-              cp "$RUNNER_TEMP/sai/logo.png" ./flutter/assets/logo.png
+              cp ./sai-logo.png ./flutter/assets/logo.png
             fi
             if [[ "${{ env.iconlink_url }}" != "false" ]]; then
               mv ./flutter/assets/icon.svg ./flutter/assets/icon.svg.bak
@@ -990,6 +991,7 @@ jobs:
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
             cp "$RUNNER_TEMP/sai/icon.png" ./res/icon.png
+            cp "$RUNNER_TEMP/sai/logo.png" ./sai-logo.png
             mv ./res/32x32.png ./res/32x32.png.bak
             mv ./res/64x64.png ./res/64x64.png.bak
             mv ./res/128x128.png ./res/128x128.png.bak
@@ -1302,7 +1304,7 @@ jobs:
               cp ./custom_.txt "flutter/tmpdeb/usr/share/${{ env.appname }}/custom_.txt"
             fi
             if [[ "${{ env.logolink_url }}" != "false" ]]; then
-              cp "$RUNNER_TEMP/sai/logo.png" ./flutter/assets/logo.png
+              cp ./sai-logo.png ./flutter/assets/logo.png
             fi
             if [[ "${{ env.iconlink_url }}" != "false" ]]; then
               mv ./flutter/assets/icon.svg ./flutter/assets/icon.svg.bak
@@ -1487,6 +1489,7 @@ jobs:
             mv ./res/icon.png ./res/icon.png.bak
             mv ./res/tray-icon.ico ./res/tray-icon.ico.bak
             cp "$RUNNER_TEMP/sai/icon.png" ./res/icon.png
+            cp "$RUNNER_TEMP/sai/logo.png" ./sai-logo.png
             mv ./res/32x32.png ./res/32x32.png.bak
             mv ./res/64x64.png ./res/64x64.png.bak
             mv ./res/128x128.png ./res/128x128.png.bak
