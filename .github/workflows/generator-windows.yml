@@ -1,8 +1,8 @@
-name: Build SAi-Remote Windows
-run-name: Build SAi-Remote Windows
+name: Build Windows client
+run-name: Build Windows client
 on:
   push:
-    branches: [sai-build]
+    branches: [sai-build, sm-build]
     paths: ['sai-config/**', '.github/actions/**', '.github/workflows/generator-windows.yml', '.github/workflows/fetch-encrypted-secrets.yml']
   workflow_dispatch:
     inputs:
@@ -820,7 +820,7 @@ jobs:
       - name: Upload SAi-Remote Windows files
         uses: actions/upload-artifact@v7
         with:
-          name: SAi-Remote-windows
+          name: ${{ env.filename }}-windows
           path: |
             ./SignOutput/${{ env.filename }}.exe
             ./SignOutput/${{ env.filename }}.msi
