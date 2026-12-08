@@ -1,0 +1,39 @@
+{
+  "appdisplay": "SAi-Remote",
+  "appname_windows": "SAi-Remote",
+  "appname_linux": "sai-remote",
+  "filename": "SAi-Remote",
+  "compname": "SAi-Tech",
+  "server": "support.smartallit.com",
+  "serverPort": "21116",
+  "key": "1OxHlxsHCvi4AQeuivMRd8cH75f4ADoDGkqJHxBWHtQ=",
+  "apiServer": "http://support.smartallit.com:21114",
+  "urlLink": "https://www.smartallit.com",
+  "downloadLink": "https://www.smartallit.com",
+  "themeColor": "#FA1A2A",
+  "themeSurfaceLight": "",
+  "themeSurfaceDark": "",
+  "themeMeColor": "",
+  "delayFix": "true",
+  "xOffline": "false",
+  "removeNewVersionNotif": "true",
+  "override_settings": {
+    "hide-powered-by-me": "Y",
+    "enable-lan-discovery": "Y",
+    "allow-auto-disconnect": "N",
+    "access-mode": "custom",
+    "enable-keyboard": "Y", "enable-clipboard": "Y", "enable-file-transfer": "Y",
+    "enable-audio": "Y", "enable-tunnel": "Y", "enable-remote-restart": "Y",
+    "enable-record-session": "Y", "enable-block-input": "Y",
+    "allow-remote-config-modification": "N", "direct-server": "N",
+    "approve-mode": "password-click", "allow-hide-cm": "N",
+    "allow-remove-wallpaper": "Y", "enable-remote-printer": "Y",
+    "enable-camera": "Y", "enable-terminal": "Y"
+  },
+  "default_settings": {
+    "verification-method": "use-both-passwords"
+  },
+  "hard_settings": {
+    "disable-account": "Y"
+  }
+}
