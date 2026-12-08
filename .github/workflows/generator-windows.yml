@@ -1,4 +1,5 @@
 name: Build Windows client
+# SAi: bridge apt step is time-boxed (see bridge.yml)
 run-name: Build Windows client
 on:
   push:
