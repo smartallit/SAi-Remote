@@ -1,6 +1,6 @@
 # SAi-Remote build
 
-Builds the SAi-Remote remote-support client (Windows .exe / .msi, Ubuntu .deb / AppImage)
+Builds the SAiDesk-Remote remote-support client (Windows .exe / .msi, Ubuntu .deb / AppImage)
 from the open-source RustDesk source, with the SAi branding and the company server
 (`support.smartallit.com`) built in.
 
