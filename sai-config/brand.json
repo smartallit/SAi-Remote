@@ -40,7 +40,8 @@
     "enable-terminal": "Y"
   },
   "default_settings": {
-    "verification-method": "use-both-passwords"
+    "verification-method": "use-both-passwords",
+    "view_style": "adaptive"
   },
   "hard_settings": {
     "disable-account": "Y"
