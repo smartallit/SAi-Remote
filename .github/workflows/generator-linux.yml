@@ -1,8 +1,8 @@
-name: Build SAi-Remote Linux
-run-name: Build SAi-Remote Linux
+name: Build Linux client
+run-name: Build ${{ github.ref_name }} Linux
 on:
   push:
-    branches: [sai-build]
+    branches: [sai-build, sm-build]
     paths: ['sai-config/**', '.github/actions/**', '.github/workflows/generator-linux.yml', '.github/workflows/fetch-encrypted-secrets.yml']
   workflow_dispatch:
     inputs:
