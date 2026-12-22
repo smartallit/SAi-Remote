@@ -2997,10 +2997,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/layout/components/aside.vue b/src/layout/components/aside.vue
-index 4d43983..1aa593a 100644
+index 4d43983..fa4176a 100644
 --- a/src/layout/components/aside.vue
 +++ b/src/layout/components/aside.vue
-@@ -1,20 +1,88 @@
+@@ -1,20 +1,90 @@
  <template>
 -  <el-scrollbar class="scroll-sidebar" height="100vh">
 -    <menus></menus>
@@ -3040,13 +3040,11 @@ index 4d43983..1aa593a 100644
  
  <style scoped lang="scss">
 +.side {
-+  height: 100vh;
++  height: 100%;
 +  display: flex;
 +  flex-direction: column;
 +  background: var(--side-bg);
 +  border-right: 1px solid #0B0C10;
-+  position: sticky;
-+  top: 0;
 +}
 +
 +.brand {
@@ -3086,12 +3084,16 @@ index 4d43983..1aa593a 100644
 +  }
 +}
 +
++.brand { flex: none; }
++
  .scroll-sidebar {
 -  background-color: #2d3a4b;
 +  flex: 1;
++  min-height: 0;
 +}
 +
 +.side-foot {
++  flex: none;
 +  padding: 12px 18px;
 +  font-size: 11px;
 +  color: #6B7080;
@@ -3100,7 +3102,7 @@ index 4d43983..1aa593a 100644
  }
  </style>
 diff --git a/src/layout/components/header.vue b/src/layout/components/header.vue
-index 5579890..589681d 100644
+index 5579890..0cd9c95 100644
 --- a/src/layout/components/header.vue
 +++ b/src/layout/components/header.vue
 @@ -3,39 +3,22 @@
@@ -3152,7 +3154,7 @@ index 5579890..589681d 100644
  </script>
  
  <style scoped lang="scss">
-@@ -43,30 +26,26 @@
+@@ -43,30 +26,32 @@
      height: 100%;
      display: flex;
      align-items: center;
@@ -3162,6 +3164,12 @@ index 5579890..589681d 100644
 +    font-size: 18px;
      cursor: pointer;
 +    color: #6B7280;
++  }
++
++  @media (max-width: 767px) {
++    .header-title { flex: 1; min-width: 0; }
++    .header-title .company { display: none; }
++    .header-title .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
    }
  
 -  .header-logo {
@@ -3196,7 +3204,7 @@ index 5579890..589681d 100644
 -
  </style>
 diff --git a/src/layout/components/menu/index.vue b/src/layout/components/menu/index.vue
-index 38de891..62fe636 100644
+index 38de891..cd76741 100644
 --- a/src/layout/components/menu/index.vue
 +++ b/src/layout/components/menu/index.vue
 @@ -3,9 +3,10 @@
@@ -3213,16 +3221,15 @@ index 38de891..62fe636 100644
            router
    >
      <menu-item v-for="(route,index) in routes" :key="route.name" :route="route"></menu-item>
-@@ -44,7 +45,7 @@
+@@ -44,7 +45,6 @@
  
  <style lang="scss" scoped>
    .menus {
 -    min-height: 100vh;
-+    min-height: calc(100vh - 120px);
      border-right: none;
      &:not(.el-menu--collapse) {
        width: var(--sideBarWidth);
-@@ -52,5 +53,16 @@
+@@ -52,5 +52,16 @@
  
    }
  </style>
@@ -3255,10 +3262,21 @@ index 8b24479..cc061e2 100644
      align-items: center;
      justify-content: space-around;
 diff --git a/src/layout/index.vue b/src/layout/index.vue
-index d5ab9d4..703f6a3 100644
+index d5ab9d4..5edd5fe 100644
 --- a/src/layout/index.vue
 +++ b/src/layout/index.vue
-@@ -8,16 +8,10 @@
+@@ -1,23 +1,19 @@
+ <template>
+   <el-config-provider :locale="appStore.setting.locale.value">
+-    <el-container :style="{'--sideBarWidth': sideBarWidth}">
+-      <el-aside :width="leftWidth" class="app-left">
++    <el-container class="app-shell" :style="{'--sideBarWidth': sideBarWidth}">
++      <div v-if="appStore.setting.drawer" class="app-mask" @click="appStore.setting.drawer = false"></div>
++      <el-aside :width="leftWidth" class="app-left"
++                :class="{mobile: appStore.setting.isMobile, open: appStore.setting.drawer}">
+         <g-aside></g-aside>
+       </el-aside>
+       <el-container class="app-container ">
          <el-header class="app-header">
            <g-header></g-header>
          </el-header>
@@ -3276,14 +3294,16 @@ index d5ab9d4..703f6a3 100644
              </transition>
            </router-view>
          </el-main>
-@@ -28,39 +22,28 @@
+@@ -27,44 +23,86 @@
+ </template>
  
  <script setup>
++  import { useRoute } from 'vue-router'
    import { useAppStore } from '@/store/app'
 -  import { useTagsStore } from '@/store/tags'
 -  import { ref, computed } from 'vue'
 -  import Tags from '@/layout/components/tags/index.vue'
-+  import { computed } from 'vue'
++  import { computed, onBeforeUnmount, watch } from 'vue'
    import GAside from '@/layout/components/aside.vue'
    import GHeader from '@/layout/components/header.vue'
  
@@ -3291,38 +3311,92 @@ index d5ab9d4..703f6a3 100644
 -  const tagStore = useTagsStore()
    const sideBarWidth = computed(() => appStore.setting.locale.sideBarWidth)
    const leftWidth = computed(() => appStore.setting.sideIsCollapse ? '64px' : 'var(--sideBarWidth)')
--
+ 
 -  const cachedTags = ref([])
--
++  const route = useRoute()
++  watch(() => route.path, () => { appStore.setting.drawer = false })
+ 
 -  cachedTags.value = tagStore.cached
++  // only react when the layout class changes, so a manual fold is kept on resize
++  const sizeOf = w => w < 768 ? 0 : (w < 1100 ? 1 : 2)
++  let size = sizeOf(window.innerWidth)
++  appStore.fitScreen(window.innerWidth)
++  const onResize = () => {
++    if (sizeOf(window.innerWidth) === size) return
++    size = sizeOf(window.innerWidth)
++    appStore.fitScreen(window.innerWidth)
++  }
++  window.addEventListener('resize', onResize)
++  onBeforeUnmount(() => window.removeEventListener('resize', onResize))
  </script>
  
  <style lang="scss" scoped>
  .app-header {
 -  background-color: #3f454b;
 -  color: var(--basicWhite);
--  display: flex;
--  height: 50px;
--}
--
--.header-tags {
--  height: auto;
--  border-bottom: 1px solid #eee;
 +  background-color: var(--el-bg-color);
 +  color: var(--el-text-color-primary);
    display: flex;
--  padding: 0;
+-  height: 50px;
 +  align-items: center;
 +  height: 64px;
 +  border-bottom: 1px solid var(--card-border);
  }
  
+-.header-tags {
+-  height: auto;
+-  border-bottom: 1px solid #eee;
+-  display: flex;
+-  padding: 0;
++// The shell is exactly one screen tall; only the main area scrolls.
++.app-shell {
++  height: 100vh;
++  height: 100dvh;
++  overflow: hidden;
+ }
+ 
  .app-left {
-   transition: width 0.5s;
+-  transition: width 0.5s;
++  height: 100%;
++  overflow: hidden;
++  transition: width 0.3s;
 +  background: var(--side-bg);
++
++  &.mobile {
++    position: fixed;
++    z-index: 2001;
++    top: 0;
++    bottom: 0;
++    left: 0;
++    transform: translateX(-100%);
++    transition: transform 0.25s;
++
++    &.open { transform: none; }
++  }
++}
++
++.app-mask {
++  position: fixed;
++  inset: 0;
++  z-index: 2000;
++  background: rgba(0, 0, 0, .45);
  }
  
  .app-container {
+-  min-height: 100vh;
++  min-width: 0;
++  min-height: 0;
++  height: 100%;
++}
++
++.app-header { flex: none; }
++
++.app-main {
++  min-height: 0;
++  overflow: auto;
+ }
+ </style>
+ 
 diff --git a/src/router/index.js b/src/router/index.js
 index 7a18b97..9e93a80 100644
 --- a/src/router/index.js
@@ -3633,7 +3707,7 @@ index 7a18b97..9e93a80 100644
      ],
    },
 diff --git a/src/store/app.js b/src/store/app.js
-index 46caaf3..51b32f0 100644
+index 46caaf3..b6d078c 100644
 --- a/src/store/app.js
 +++ b/src/store/app.js
 @@ -1,5 +1,7 @@
@@ -3653,7 +3727,7 @@ index 46caaf3..51b32f0 100644
    'zh-CN': { name: '中文', value: zhCn, sideBarWidth: '210px' },
    'en': { name: 'English', value: en, sideBarWidth: '230px' },
    'fr': { name: 'Français', value: fr, sideBarWidth: '280px' },
-@@ -18,12 +21,12 @@ const langs = {
+@@ -18,14 +21,16 @@ const langs = {
    'es': { name: 'Español', value: es, sideBarWidth: '280px' },
    'zh-TW': { name: '中文繁体', value: zhTw, sideBarWidth: '210px' },
  }
@@ -3667,8 +3741,28 @@ index 46caaf3..51b32f0 100644
 +      title: BRAND.product,
        hello: '',
        sideIsCollapse: false,
++      isMobile: false,
++      drawer: false,
        logo,
-@@ -69,7 +72,7 @@ export const useAppStore = defineStore({
+       langs: langs,
+       lang: defaultLang,
+@@ -44,7 +49,14 @@ export const useAppStore = defineStore({
+ 
+   actions: {
+     sideCollapse () {
+-      this.setting.sideIsCollapse = !this.setting.sideIsCollapse
++      if (this.setting.isMobile) this.setting.drawer = !this.setting.drawer
++      else this.setting.sideIsCollapse = !this.setting.sideIsCollapse
++    },
++    // phones get an overlay menu, tablets start with the narrow one
++    fitScreen (width) {
++      this.setting.isMobile = width < 768
++      this.setting.drawer = false
++      this.setting.sideIsCollapse = width >= 768 && width < 1100
+     },
+     setLang (lang) {
+       console.log('setLang', lang)
+@@ -69,7 +81,7 @@ export const useAppStore = defineStore({
      getAdminConfig () {
        console.log('getAdminConfig')
        return admin().then(res => {
@@ -3677,7 +3771,7 @@ index 46caaf3..51b32f0 100644
          this.setting.hello = res.data.hello
        })
      },
-@@ -86,6 +89,8 @@ export const useAppStore = defineStore({
+@@ -86,6 +98,8 @@ export const useAppStore = defineStore({
          localStorage.setItem(`${prefix}custom-rendezvous-server`, res.data.id_server)
          localStorage.setItem(`${prefix}key`, res.data.key)
          localStorage.setItem(`${prefix}api-server`, res.data.api_server)
@@ -3687,10 +3781,10 @@ index 46caaf3..51b32f0 100644
  
      },
 diff --git a/src/styles/style.scss b/src/styles/style.scss
-index 4f766d6..b7fb7e9 100644
+index 4f766d6..051093b 100644
 --- a/src/styles/style.scss
 +++ b/src/styles/style.scss
-@@ -49,3 +49,112 @@ html.dark {
+@@ -49,3 +49,126 @@ html.dark {
    --tag-bg-color: #24252b;
    --basicBlack: #fff;
  }
@@ -3802,6 +3896,20 @@ index 4f766d6..b7fb7e9 100644
 +.mono {
 +  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 +  letter-spacing: .02em;
++}
++
++.page-head { flex-wrap: wrap; gap: 10px; }
++.head-actions { flex-wrap: wrap; }
++
++@media (max-width: 767px) {
++  .app-main { padding: 12px !important; }
++  .app-header { padding: 0 12px !important; }
++  .el-card__body { padding: 12px !important; }
++  .el-dialog { --el-dialog-width: 94vw !important; width: 94vw !important; }
++  .filters > *:not(.el-radio-group),
++  .filters .el-date-editor { width: 100% !important; flex: 1 1 100% !important; }
++  .el-pagination { flex-wrap: wrap; row-gap: 8px; justify-content: center !important; }
++  .el-pagination .el-pagination__jump { display: none; }
 +}
 diff --git a/src/utils/brand.js b/src/utils/brand.js
 new file mode 100644
@@ -5098,6 +5206,21 @@ index 01aa639..f107ecc 100644
        ElMessage({
          message: res.message || 'error',
          type: 'error',
+diff --git a/src/utils/time.js b/src/utils/time.js
+index e808459..ca9f049 100644
+--- a/src/utils/time.js
++++ b/src/utils/time.js
+@@ -45,3 +45,10 @@ export function formatTime (unix, format = 'yyyy-MM-dd hh:mm:ss') {
+   }
+   return format
+ }
++
++// One date style on every SAiDesk page: 22/12/2569 21:00:49 in Thai, Gregorian otherwise.
++export const stamp = (seconds) => seconds
++  ? new Date(seconds * 1000).toLocaleString(localStorage.getItem('lang') === 'en' ? 'en-GB' : 'th-TH', {
++    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
++  }).replace(',', '')
++  : '-'
 diff --git a/src/utils/webclient.js b/src/utils/webclient.js
 index 5fe411e..a199da1 100644
 --- a/src/utils/webclient.js
@@ -5256,10 +5379,10 @@ index 0000000..800508b
 +</style>
 diff --git a/src/views/dashboard/index.vue b/src/views/dashboard/index.vue
 new file mode 100644
-index 0000000..6f60bf5
+index 0000000..4466021
 --- /dev/null
 +++ b/src/views/dashboard/index.vue
-@@ -0,0 +1,399 @@
+@@ -0,0 +1,414 @@
 +<template>
 +  <div class="dashboard">
 +    <div class="page-head">
@@ -5335,7 +5458,9 @@ index 0000000..6f60bf5
 +          </template>
 +        </el-table-column>
 +        <el-table-column prop="ip" :label="T('Ip')" min-width="130"/>
-+        <el-table-column :label="T('StartedAt')" min-width="160" prop="created_at"/>
++        <el-table-column :label="T('StartedAt')" min-width="160">
++          <template #default="{row}">{{ startText(row) }}</template>
++        </el-table-column>
 +        <el-table-column :label="T('Duration')" min-width="110">
 +          <template #default="{row}">{{ duration(row) }}</template>
 +        </el-table-column>
@@ -5358,7 +5483,7 @@ index 0000000..6f60bf5
 +        </el-table-column>
 +        <el-table-column prop="ip" :label="T('Ip')" min-width="120"/>
 +        <el-table-column :label="T('RegisteredAt')" min-width="160">
-+          <template #default="{row}">{{ row.registered_at ? new Date(row.registered_at * 1000).toLocaleString() : '-' }}</template>
++          <template #default="{row}">{{ stamp(row.registered_at) }}</template>
 +        </el-table-column>
 +      </el-table>
 +    </el-card>
@@ -5384,11 +5509,19 @@ index 0000000..6f60bf5
 +            <template #default="{row}">{{ row.os || '-' }}</template>
 +          </el-table-column>
 +          <el-table-column prop="ip" :label="T('Ip')" min-width="120"/>
-+          <el-table-column :label="T('Actions')" width="290" align="right" fixed="right">
++          <el-table-column :label="T('Actions')" width="140" align="center" :fixed="app.setting.isMobile ? false : 'right'">
 +            <template #default="{row}">
-+              <el-button type="primary" size="small" @click="connect(row.id)">{{ T('Link') }}</el-button>
-+              <el-button v-if="webClient" size="small" @click="openWeb(row.id)">{{ T('WebClient') }}</el-button>
-+              <el-button v-if="blockSupported && !isBlocked(row.id)" size="small" type="danger" plain @click="doBlock(row.id)">{{ T('Block') }}</el-button>
++              <div class="actions">
++                <el-tooltip :content="T('Link')" placement="top" :enterable="false">
++                  <el-button circle size="small" type="primary" :icon="Monitor" :aria-label="T('Link')" @click="connect(row.id)"/>
++                </el-tooltip>
++                <el-tooltip v-if="webClient" :content="T('WebClient')" placement="top" :enterable="false">
++                  <el-button circle size="small" :icon="LinkIcon" :aria-label="T('WebClient')" @click="openWeb(row.id)"/>
++                </el-tooltip>
++                <el-tooltip v-if="blockSupported && !isBlocked(row.id)" :content="T('Block')" placement="top" :enterable="false">
++                  <el-button circle size="small" type="warning" plain :icon="CircleClose" :aria-label="T('Block')" @click="doBlock(row.id)"/>
++                </el-tooltip>
++              </div>
 +            </template>
 +          </el-table-column>
 +        </el-table>
@@ -5406,7 +5539,7 @@ index 0000000..6f60bf5
 +            <span class="status-dot" :class="{busy: isActive(r)}"></span>
 +            <div class="tl-body">
 +              <div><span class="mono">{{ r.from_peer || r.from_name || '?' }}</span> → <span class="mono strong">{{ r.peer_id }}</span></div>
-+              <div class="sub">{{ r.created_at }} · {{ isActive(r) ? T('InProgress') : (T('Ended') + ' · ' + duration(r)) }}</div>
++              <div class="sub">{{ startText(r) }} · {{ stateText(r) }}</div>
 +            </div>
 +          </div>
 +        </div>
@@ -5419,21 +5552,22 @@ index 0000000..6f60bf5
 +<script setup>
 +  import { ref, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated } from 'vue'
 +  import { ElMessage, ElMessageBox } from 'element-plus'
-+  import { Refresh, Search, Monitor, Connection, VideoCamera, DataLine, CircleClose } from '@element-plus/icons'
++  import { Refresh, Search, Monitor, Connection, VideoCamera, DataLine, CircleClose, Link as LinkIcon } from '@element-plus/icons'
 +  import { T } from '@/utils/i18n'
++  import { stamp } from '@/utils/time'
 +  import { BRAND, CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
 +  import { connectByClient } from '@/utils/peer'
-+  import { devices } from '@/api/sai'
-+  import { list as connList } from '@/api/audit'
++  import { devices, sessionLogs } from '@/api/sai'
 +  import { listBlocked, blockId } from '@/api/blocklist'
 +  import { useAppStore } from '@/store/app'
 +
 +  const app = useAppStore()
-+  const ACTIVE_MAX_AGE = 24 * 3600 // ignore "new" records older than this that never closed
 +
 +  const loading = ref(false)
 +  const peers = ref([])
-+  const conns = ref([])
++  const activeSessions = ref([])
++  const recent = ref([])
++  const todayCount = ref(0)
 +  const blocked = ref([])
 +  const blockSupported = ref(true)
 +  const search = ref('')
@@ -5460,17 +5594,11 @@ index 0000000..6f60bf5
 +      .some(v => String(v || '').toLowerCase().includes(q)))
 +  })
 +
-+  const isActive = (r) => r.action === 'new' && !r.close_time &&
-+    (now.value - parseTime(r.created_at)) / 1000 < ACTIVE_MAX_AGE
-+  const activeSessions = computed(() => conns.value.filter(isActive))
++  const isActive = (r) => r.state === 'active'
++  const STATE_LABEL = { active: 'SessionActive', ended: 'SessionEnded', lost: 'SessionLost', failed: 'SessionFailed' }
++  const stateText = (r) => T(STATE_LABEL[r.state]) + (r.state === 'ended' ? ' · ' + duration(r) : '')
++  const startText = (r) => stamp(r.start)
 +
-+  const todayCount = computed(() => {
-+    const d = new Date(now.value)
-+    d.setHours(0, 0, 0, 0)
-+    return conns.value.filter(r => parseTime(r.created_at) >= d.getTime()).length
-+  })
-+
-+  const recent = computed(() => conns.value.slice(0, 12))
 +  const newest = computed(() => [...peers.value].sort((a, b) => b.registered_at - a.registered_at).slice(0, 5))
 +
 +  const hostMap = computed(() => Object.fromEntries(peers.value.map(p => [p.id, p.alias || p.hostname])))
@@ -5484,25 +5612,26 @@ index 0000000..6f60bf5
 +    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60
 +    return h ? `${h}h ${m}m` : (m ? `${m}m ${s}s` : `${s}s`)
 +  }
-+  const duration = (r) => {
-+    const start = parseTime(r.created_at)
-+    if (!start) return '-'
-+    const end = r.close_time ? r.close_time * 1000 : now.value
-+    return fmtDur((end - start) / 1000)
-+  }
++  const duration = (r) => fmtDur(r.state === 'active' ? now.value / 1000 - r.start : r.duration)
 +
 +  const updatedText = computed(() => updatedAt.value ? new Date(updatedAt.value).toLocaleTimeString() : '')
 +
 +  const load = async () => {
 +    loading.value = true
 +    try {
-+      const [p, c, b] = await Promise.all([
++      const midnight = new Date()
++      midnight.setHours(0, 0, 0, 0)
++      const [p, live, last, today, b] = await Promise.all([
 +        devices({ page: 1, page_size: 5000 }).catch(() => null),
-+        connList({ page: 1, page_size: 500 }).catch(() => null),
++        sessionLogs({ state: 'active', page_size: 100 }).catch(() => null),
++        sessionLogs({ page_size: 12 }).catch(() => null),
++        sessionLogs({ from: Math.floor(midnight / 1000), page_size: 5000 }).catch(() => null),
 +        listBlocked().catch(() => ({ supported: false, ids: [] })),
 +      ])
 +      if (p) peers.value = p.data?.list || []
-+      if (c) conns.value = c.data?.list || []
++      if (live) activeSessions.value = live.data?.list || []
++      if (last) recent.value = last.data?.list || []
++      if (today) todayCount.value = (today.data?.list || []).filter(r => r.state !== 'failed').length
 +      blockSupported.value = b.supported
 +      blocked.value = b.ids
 +      now.value = Date.now()
@@ -5631,6 +5760,9 @@ index 0000000..6f60bf5
 +    .el-card + .el-card { margin-top: 0; }
 +  }
 +
++  .actions { display: flex; justify-content: center; gap: 8px; }
++  .actions .el-button + .el-button { margin-left: 0; }
++
 +  .strong { font-weight: 600; }
 +
 +  .sub {
@@ -5657,6 +5789,12 @@ index 0000000..6f60bf5
 +  @media (max-width: 1280px) {
 +    .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 +    .grid2 { grid-template-columns: 1fr; }
++  }
++
++  @media (max-width: 767px) {
++    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
++    .kpi { padding: 12px; gap: 10px; }
++    .card-head { flex-wrap: wrap; gap: 8px; }
 +  }
 +</style>
 diff --git a/src/views/login/login.vue b/src/views/login/login.vue
@@ -6199,10 +6337,10 @@ index fd232ac..bde0ae2 100644
    watch(() => listQuery.page_size, handlerQuery)
 diff --git a/src/views/sai/devices.vue b/src/views/sai/devices.vue
 new file mode 100644
-index 0000000..7fc0267
+index 0000000..2c131ea
 --- /dev/null
 +++ b/src/views/sai/devices.vue
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,296 @@
 +<template>
 +  <div>
 +    <div class="page-head">
@@ -6296,7 +6434,7 @@ index 0000000..7fc0267
 +        <el-table-column :label="T('LastConnected')" min-width="130">
 +          <template #default="{row}">{{ when(row.last_connected) }}</template>
 +        </el-table-column>
-+        <el-table-column :label="T('Actions')" width="230" fixed="right" align="center">
++        <el-table-column :label="T('Actions')" :width="app.setting.isMobile ? 190 : 230" :fixed="app.setting.isMobile ? false : 'right'" align="center">
 +          <template #default="{row}">
 +            <div class="actions">
 +              <el-tooltip v-for="a in actionsOf(row)" :key="a.label" :content="a.label" placement="top" :enterable="false">
@@ -6352,6 +6490,7 @@ index 0000000..7fc0267
 +  import { ElMessage, ElMessageBox } from 'element-plus'
 +  import { CircleCheck, CircleClose, CopyDocument, Delete, Edit, Link, Monitor, Refresh, Search } from '@element-plus/icons'
 +  import { T } from '@/utils/i18n'
++  import { stamp } from '@/utils/time'
 +  import { CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
 +  import { connectByClient } from '@/utils/peer'
 +  import { handleClipboard } from '@/utils/clipboard'
@@ -6394,7 +6533,7 @@ index 0000000..7fc0267
 +  })
 +  watch(() => query.page, load)
 +
-+  const when = (t) => t ? new Date(t * 1000).toLocaleString() : '-'
++  const when = stamp
 +  const copy = (v, e) => handleClipboard(v, e || window.event)
 +  const connect = (id) => connectByClient(id, CLIENTS.find(c => c.key === clientKey.value)?.scheme)
 +  const openWeb = (id) => window.open(`${location.origin}/webclient/#/?id=${id}`, '_blank')
@@ -6500,10 +6639,10 @@ index 0000000..7fc0267
 +</style>
 diff --git a/src/views/sai/logs.vue b/src/views/sai/logs.vue
 new file mode 100644
-index 0000000..71d0d53
+index 0000000..06c2488
 --- /dev/null
 +++ b/src/views/sai/logs.vue
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,173 @@
 +<template>
 +  <div>
 +    <div class="page-head">
@@ -6580,6 +6719,7 @@ index 0000000..71d0d53
 +import { Download, Refresh, Search } from '@element-plus/icons'
 +import { sessionLogs } from '@/api/sai'
 +import { T } from '@/utils/i18n'
++import { stamp } from '@/utils/time'
 +import { downBlob } from '@/utils/file'
 +
 +const TYPES = ['SessionRemote', 'SessionFile', 'SessionPort', 'SessionCamera']
@@ -6599,11 +6739,8 @@ index 0000000..71d0d53
 +const active = ref(0)
 +const loading = ref(false)
 +
++const time = stamp
 +const pad = n => String(n).padStart(2, '0')
-+const time = s => {
-+  const d = new Date(s * 1000)
-+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-+}
 +const span = s => `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`
 +
 +const params = () => ({
