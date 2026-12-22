@@ -3861,7 +3861,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..3d5047d 100644
+index 386bb16..a4babf6 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,10 +192,10 @@
@@ -3899,7 +3899,7 @@ index 386bb16..3d5047d 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
-@@ -531,5 +531,299 @@
+@@ -531,5 +531,305 @@
    },
    "Remark": {
      "One": "Remark"
@@ -4197,16 +4197,22 @@ index 386bb16..3d5047d 100644
 +  },
 +  "BookMenu": {
 +    "One": "Address books"
++  },
++  "NoClientTitle": {
++    "One": "Program did not open?"
++  },
++  "NoClientHint": {
++    "One": "Install the program on this computer first (the Install button inside it), or use the web client button instead."
    }
 -}
 +}
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..63dcdbd
+index 0000000..ae2d957
 --- /dev/null
 +++ b/src/utils/i18n/th.json
-@@ -0,0 +1,815 @@
+@@ -0,0 +1,821 @@
 +{
 +  "Login": {
 +    "One": "เข้าสู่ระบบ"
@@ -5020,19 +5026,27 @@ index 0000000..63dcdbd
 +  },
 +  "BookMenu": {
 +    "One": "สมุดที่อยู่"
++  },
++  "NoClientTitle": {
++    "One": "โปรแกรมไม่เปิดขึ้นมา?"
++  },
++  "NoClientHint": {
++    "One": "คอมเครื่องนี้ต้องติดตั้งโปรแกรมก่อน (กดปุ่ม Install ในโปรแกรม) หรือใช้ปุ่มรูปลิงก์ \"รีโมทผ่านเว็บ\" แทน"
 +  }
 +}
 \ No newline at end of file
 diff --git a/src/utils/peer.js b/src/utils/peer.js
-index d7d6198..1eea94f 100644
+index d7d6198..d326f8d 100644
 --- a/src/utils/peer.js
 +++ b/src/utils/peer.js
-@@ -1,9 +1,10 @@
+@@ -1,9 +1,26 @@
 -export const connectByClient = (id) => {
 -  //不新开窗口打开url protocol ,格式是 rustdesk://<id>
 -  // window.open(`rustdesk://${row.id}`)
 -  let a = document.createElement('a')
 -  a.href = `rustdesk://${id}`
++import { T } from '@/utils/i18n'
++import { ElNotification } from 'element-plus'
 +import { preferredClient } from '@/utils/brand'
 +
 +// Open the installed desktop client at <scheme>://<id> without leaving the page.
@@ -5042,7 +5056,20 @@ index d7d6198..1eea94f 100644
 +  a.href = `${s}://${id}`
    a.target = '_self'
    a.click()
--
++  hintIfNothingOpened()
++}
+ 
++// A scheme with no installed handler fails silently, so say what to do
++// unless the window loses focus to the program.
++let hintTimer = null
++const hintIfNothingOpened = () => {
++  clearTimeout(hintTimer)
++  const opened = () => clearTimeout(hintTimer)
++  window.addEventListener('blur', opened, { once: true })
++  hintTimer = setTimeout(() => {
++    window.removeEventListener('blur', opened)
++    ElNotification({ type: 'info', title: T('NoClientTitle'), message: T('NoClientHint'), duration: 12000 })
++  }, 2500)
  }
 diff --git a/src/utils/request.js b/src/utils/request.js
 index 01aa639..f107ecc 100644
