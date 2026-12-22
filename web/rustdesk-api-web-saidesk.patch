@@ -3579,7 +3579,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..6151d76 100644
+index 386bb16..044ba92 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,7 +192,7 @@
@@ -3609,7 +3609,7 @@ index 386bb16..6151d76 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
-@@ -531,5 +531,272 @@
+@@ -531,5 +531,287 @@
    },
    "Remark": {
      "One": "Remark"
@@ -3880,16 +3880,31 @@ index 386bb16..6151d76 100644
 +  },
 +  "SessionFailed": {
 +    "One": "Not authorised"
++  },
++  "DeviceOwner": {
++    "One": "Owner"
++  },
++  "OwnerName": {
++    "One": "Owner name"
++  },
++  "Phone": {
++    "One": "Phone"
++  },
++  "Note": {
++    "One": "Note"
++  },
++  "KeepIfEmpty": {
++    "One": "Leave empty to keep"
    }
 -}
 +}
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..29d02e2
+index 0000000..a8a17f4
 --- /dev/null
 +++ b/src/utils/i18n/th.json
-@@ -0,0 +1,788 @@
+@@ -0,0 +1,803 @@
 +{
 +  "Login": {
 +    "One": "เข้าสู่ระบบ"
@@ -4676,6 +4691,21 @@ index 0000000..29d02e2
 +  },
 +  "SessionFailed": {
 +    "One": "เข้าไม่สำเร็จ"
++  },
++  "DeviceOwner": {
++    "One": "เจ้าของเครื่อง"
++  },
++  "OwnerName": {
++    "One": "ชื่อเจ้าของเครื่อง"
++  },
++  "Phone": {
++    "One": "เบอร์ติดต่อ"
++  },
++  "Note": {
++    "One": "หมายเหตุ"
++  },
++  "KeepIfEmpty": {
++    "One": "เว้นว่างไว้ = ไม่เปลี่ยน"
 +  }
 +}
 \ No newline at end of file
@@ -5828,10 +5858,10 @@ index fd232ac..bde0ae2 100644
    watch(() => listQuery.page_size, handlerQuery)
 diff --git a/src/views/sai/devices.vue b/src/views/sai/devices.vue
 new file mode 100644
-index 0000000..c73c1bf
+index 0000000..71372d0
 --- /dev/null
 +++ b/src/views/sai/devices.vue
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,280 @@
 +<template>
 +  <div>
 +    <div class="page-head">
@@ -5892,6 +5922,13 @@ index 0000000..c73c1bf
 +            </div>
 +          </template>
 +        </el-table-column>
++        <el-table-column :label="T('DeviceOwner')" min-width="180">
++          <template #default="{row}">
++            <div class="strong">{{ row.owner || '-' }}</div>
++            <div v-if="row.phone">{{ row.phone }}</div>
++            <div v-if="row.note" class="sub note">{{ row.note }}</div>
++          </template>
++        </el-table-column>
 +        <el-table-column :label="T('InstallPassword')" min-width="220">
 +          <template #default="{row}">
 +            <span v-if="row.customer_changed_at" class="sub">{{ T('CustomerChanged') }}<br/>{{ when(row.customer_changed_at) }}</span>
@@ -5945,6 +5982,17 @@ index 0000000..c73c1bf
 +          <el-input v-model="dialog.alias"/>
 +        </el-form-item>
 +        <p v-if="dialog.mode === 'edit' && dialog.ids.length > 1" class="sub">{{ dialog.ids.join(', ') }}</p>
++        <template v-if="dialog.mode === 'edit'">
++          <el-form-item :label="T('OwnerName')">
++            <el-input v-model="dialog.owner" maxlength="100" :placeholder="keepHint"/>
++          </el-form-item>
++          <el-form-item :label="T('Phone')">
++            <el-input v-model="dialog.phone" maxlength="50" :placeholder="keepHint"/>
++          </el-form-item>
++          <el-form-item :label="T('Note')">
++            <el-input v-model="dialog.note" type="textarea" :rows="3" maxlength="500" show-word-limit :placeholder="keepHint"/>
++          </el-form-item>
++        </template>
 +        <el-form-item :label="T('Group')">
 +          <el-select v-model="dialog.group_id" clearable style="width: 100%">
 +            <el-option v-for="g in groups" :key="g.id" :label="g.name" :value="g.id"/>
@@ -6030,11 +6078,15 @@ index 0000000..c73c1bf
 +    done()
 +  }
 +
-+  const dialog = reactive({ show: false, mode: 'add', ids: [], lines: '', alias: '', group_id: '' })
-+  const openAdd = () => Object.assign(dialog, { show: true, mode: 'add', ids: [], lines: '', alias: '', group_id: '' })
++  const dialog = reactive({ show: false, mode: 'add', ids: [], lines: '', alias: '', owner: '', phone: '', note: '', group_id: '' })
++  const keepHint = computed(() => dialog.ids.length > 1 ? T('KeepIfEmpty') : '')
++  const openAdd = () => Object.assign(dialog, { show: true, mode: 'add', ids: [], lines: '', alias: '', owner: '', phone: '', note: '', group_id: '' })
 +  const openEdit = (list) => Object.assign(dialog, {
 +    show: true, mode: 'edit', ids: list.map(r => r.id), lines: '',
 +    alias: list.length === 1 ? list[0].alias : '',
++    owner: list.length === 1 ? list[0].owner : '',
++    phone: list.length === 1 ? list[0].phone : '',
++    note: list.length === 1 ? list[0].note : '',
 +    group_id: list.length === 1 && list[0].group_id ? list[0].group_id : '',
 +  })
 +  const submit = async () => {
@@ -6047,7 +6099,10 @@ index 0000000..c73c1bf
 +        return { id: id.trim(), ...(alias ? { alias } : {}), ...group }
 +      })
 +    } else {
-+      items = dialog.ids.map(id => ({ id, ...(dialog.ids.length === 1 ? { alias: dialog.alias } : {}), ...group }))
++      const one = dialog.ids.length === 1
++      // Editing several at once only writes the fields that were filled in.
++      const info = Object.fromEntries(['owner', 'phone', 'note'].filter(k => one || dialog[k]).map(k => [k, dialog[k]]))
++      items = dialog.ids.map(id => ({ id, ...(one ? { alias: dialog.alias } : {}), ...info, ...group }))
 +    }
 +    if (!items.length) return
 +    await saveDevices(items)
@@ -6084,14 +6139,15 @@ index 0000000..c73c1bf
 +  .strong { font-weight: 600; }
 +  .sub { font-size: 12px; color: #6B7280; }
 +  .copy { cursor: pointer; margin-left: 6px; }
++  .note { white-space: pre-line; }
 +  .pager { margin-top: 16px; justify-content: flex-end; }
 +</style>
 diff --git a/src/views/sai/logs.vue b/src/views/sai/logs.vue
 new file mode 100644
-index 0000000..bb6b228
+index 0000000..71d0d53
 --- /dev/null
 +++ b/src/views/sai/logs.vue
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,175 @@
 +<template>
 +  <div>
 +    <div class="page-head">
@@ -6142,6 +6198,7 @@ index 0000000..bb6b228
 +          <template #default="{row}">
 +            <div class="strong">{{ row.peer_name || '-' }}</div>
 +            <div class="mono sub">{{ row.peer_id }}</div>
++            <div v-if="row.owner || row.phone" class="sub">{{ row.owner }} {{ row.phone }}</div>
 +          </template>
 +        </el-table-column>
 +        <el-table-column label="IP" prop="ip" min-width="130"/>
@@ -6223,10 +6280,10 @@ index 0000000..bb6b228
 +const exportCsv = async () => {
 +  const res = await sessionLogs({ ...params(), page: 1, page_size: 50000 }).catch(_ => false)
 +  if (!res) return
-+  const head = ['StartTime', 'EndTime', 'Duration', 'Controller', 'ControllerId', 'Controlled', 'ControlledId', 'IP', 'Type', 'Status']
++  const head = ['StartTime', 'EndTime', 'Duration', 'Controller', 'ControllerId', 'Controlled', 'ControlledId', 'OwnerName', 'Phone', 'IP', 'Type', 'Status']
 +  const lines = res.data.list.map(r => [
 +    time(r.start), r.end ? time(r.end) : '', r.state === 'failed' ? '' : span(r.duration),
-+    r.from_name || r.from_host, r.from_peer, r.peer_name, r.peer_id, r.ip,
++    r.from_name || r.from_host, r.from_peer, r.peer_name, r.peer_id, r.owner, r.phone, r.ip,
 +    T(TYPES[r.type] || 'Common'), T(STATES[r.state].label),
 +  ])
 +  const csv = [head.map(k => k === 'IP' ? k : T(k)), ...lines].map(l => l.map(cell).join(',')).join('\r\n')

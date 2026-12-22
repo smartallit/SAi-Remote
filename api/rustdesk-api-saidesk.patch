@@ -1,5 +1,5 @@
 diff --git a/cmd/apimain.go b/cmd/apimain.go
-index eddefb2..1132be6 100644
+index eddefb2..d0f50dd 100644
 --- a/cmd/apimain.go
 +++ b/cmd/apimain.go
 @@ -23,7 +23,7 @@ import (
@@ -7,7 +7,7 @@ index eddefb2..1132be6 100644
  )
  
 -const DatabaseVersion = 265
-+const DatabaseVersion = 267
++const DatabaseVersion = 268
  
  // @title 管理系统API
  // @version 1.0
@@ -52,10 +52,10 @@ index 0ff8deb..72d9051 100644
  		Client:   model.LoginLogClientWebAdmin,
 diff --git a/http/controller/admin/sai.go b/http/controller/admin/sai.go
 new file mode 100644
-index 0000000..67df3d2
+index 0000000..8f95e48
 --- /dev/null
 +++ b/http/controller/admin/sai.go
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,360 @@
 +package admin
 +
 +import (
@@ -126,7 +126,7 @@ index 0000000..67df3d2
 +		if group > 0 && r.GroupId != uint(group) {
 +			continue
 +		}
-+		if q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{r.Id, r.Hostname, r.Alias, r.Username, r.Ip, r.Os, r.Brand}, "\n")), q) {
++		if q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{r.Id, r.Owner, r.Phone, r.Note, r.Hostname, r.Alias, r.Username, r.Ip, r.Os, r.Brand}, "\n")), q) {
 +			continue
 +		}
 +		list = append(list, r)
@@ -196,7 +196,12 @@ index 0000000..67df3d2
 +	Alias    *string `json:"alias"`
 +	Hostname *string `json:"hostname"`
 +	GroupId  *uint   `json:"group_id"`
++	Owner    *string `json:"owner"`
++	Phone    *string `json:"phone"`
++	Note     *string `json:"note"`
 +}
++
++func saiTooLong(v *string, max int) bool { return v != nil && len([]rune(*v)) > max }
 +
 +// Save creates or edits one or many devices; absent fields are left as they are.
 +func (s *Sai) Save(c *gin.Context) {
@@ -209,7 +214,8 @@ index 0000000..67df3d2
 +	}
 +	for _, it := range f.Items {
 +		id := strings.TrimSpace(it.Id)
-+		if id == "" || len(id) > 64 || strings.ContainsAny(id, " \t\r\n") {
++		if id == "" || len(id) > 64 || strings.ContainsAny(id, " \t\r\n") ||
++			saiTooLong(it.Owner, 100) || saiTooLong(it.Phone, 50) || saiTooLong(it.Note, 500) {
 +			response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+id)
 +			return
 +		}
@@ -231,7 +237,21 @@ index 0000000..67df3d2
 +			response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 +			return
 +		}
-+		service.DB.Model(&model.SaiDevice{}).Where("peer_id = ?", id).Update("hidden_at", 0)
++		d := service.SaiDeviceOf(id)
++		d.HiddenAt = 0
++		if it.Owner != nil {
++			d.Owner = strings.TrimSpace(*it.Owner)
++		}
++		if it.Phone != nil {
++			d.Phone = strings.TrimSpace(*it.Phone)
++		}
++		if it.Note != nil {
++			d.Note = strings.TrimSpace(*it.Note)
++		}
++		if err := service.DB.Save(d).Error; err != nil {
++			response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++			return
++		}
 +	}
 +	response.Success(c, len(f.Items))
 +}
@@ -398,10 +418,10 @@ index 0000000..67df3d2
 +}
 diff --git a/http/controller/admin/saiLog.go b/http/controller/admin/saiLog.go
 new file mode 100644
-index 0000000..5fbbfb3
+index 0000000..04c8193
 --- /dev/null
 +++ b/http/controller/admin/saiLog.go
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,121 @@
 +package admin
 +
 +import (
@@ -426,6 +446,8 @@ index 0000000..5fbbfb3
 +	FromHost string `json:"from_host"`
 +	PeerId   string `json:"peer_id"`
 +	PeerName string `json:"peer_name"`
++	Owner    string `json:"owner"`
++	Phone    string `json:"phone"`
 +	Ip       string `json:"ip"`
 +	Type     int    `json:"type"`
 +}
@@ -460,7 +482,9 @@ index 0000000..5fbbfb3
 +
 +	saved := []*model.SaiDevice{}
 +	service.DB.Find(&saved)
++	owners := map[string]*model.SaiDevice{}
 +	for _, d := range saved {
++		owners[d.PeerId] = d
 +		if names[d.PeerId] == "" {
 +			names[d.PeerId] = d.Host
 +		}
@@ -494,8 +518,11 @@ index 0000000..5fbbfb3
 +			FromPeer: a.FromPeer, FromName: a.FromName, FromHost: names[a.FromPeer],
 +			PeerId: a.PeerId, PeerName: names[a.PeerId], Ip: a.Ip, Type: a.Type,
 +		}
++		if d := owners[a.PeerId]; d != nil {
++			r.Owner, r.Phone = d.Owner, d.Phone
++		}
 +		if q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{
-+			r.FromPeer, r.FromName, r.FromHost, r.PeerId, r.PeerName, r.Ip}, "\n")), q) {
++			r.FromPeer, r.FromName, r.FromHost, r.PeerId, r.PeerName, r.Owner, r.Phone, r.Ip}, "\n")), q) {
 +			continue
 +		}
 +		total += dur
@@ -822,20 +849,24 @@ index 609d3b0..19e9aad 100644
  
 diff --git a/model/sai.go b/model/sai.go
 new file mode 100644
-index 0000000..a3aea89
+index 0000000..c7c04e6
 --- /dev/null
 +++ b/model/sai.go
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,47 @@
 +package model
 +
 +// SaiDevice holds SAiDesk data about a device that rustdesk-api does not keep.
 +type SaiDevice struct {
 +	IdModel
 +	PeerId string `json:"peer_id" gorm:"size:64;not null;uniqueIndex"`
-+	Brand  string `json:"brand" gorm:"size:64;default:'';not null;"`
-+	Host   string `json:"host" gorm:"size:255;default:'';not null;"`
-+	Os     string `json:"os" gorm:"size:64;default:'';not null;"`
-+	Uuid   string `json:"-" gorm:"size:128;default:'';not null;"`
++	// Who the device belongs to, typed in by console staff.
++	Owner string `json:"owner" gorm:"size:100;default:'';not null;"`
++	Phone string `json:"phone" gorm:"size:50;default:'';not null;"`
++	Note  string `json:"note" gorm:"size:500;default:'';not null;"`
++	Brand string `json:"brand" gorm:"size:64;default:'';not null;"`
++	Host  string `json:"host" gorm:"size:255;default:'';not null;"`
++	Os    string `json:"os" gorm:"size:64;default:'';not null;"`
++	Uuid  string `json:"-" gorm:"size:128;default:'';not null;"`
 +	// SecretHash authenticates later reports from this one device.
 +	SecretHash string `json:"-" gorm:"size:64;default:'';not null;"`
 +	// Passwords are AES-GCM encrypted and never serialised.
@@ -1005,10 +1036,10 @@ index 0000000..0e35222
 +}
 diff --git a/service/saiDevice.go b/service/saiDevice.go
 new file mode 100644
-index 0000000..e243fa5
+index 0000000..df914d3
 --- /dev/null
 +++ b/service/saiDevice.go
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,164 @@
 +package service
 +
 +import (
@@ -1025,6 +1056,9 @@ index 0000000..e243fa5
 +	RowId             uint   `json:"row_id"`
 +	Hostname          string `json:"hostname"`
 +	Alias             string `json:"alias"`
++	Owner             string `json:"owner"`
++	Phone             string `json:"phone"`
++	Note              string `json:"note"`
 +	Username          string `json:"username"`
 +	Os                string `json:"os"`
 +	Version           string `json:"version"`
@@ -1095,6 +1129,7 @@ index 0000000..e243fa5
 +			}
 +		}
 +		r := get(d.PeerId)
++		r.Owner, r.Phone, r.Note = d.Owner, d.Phone, d.Note
 +		r.Brand, r.PwAt, r.OtpAt, r.CustomerChangedAt = d.Brand, d.PwAt, d.OtpAt, d.CustomerChangedAt
 +		r.HasPassword, r.HasOtp = d.PwEnc != "", d.OtpEnc != ""
 +		if r.Hostname == "" {
