@@ -3254,31 +3254,66 @@ index 8b24479..cc061e2 100644
      align-items: center;
      justify-content: space-around;
 diff --git a/src/layout/index.vue b/src/layout/index.vue
-index d5ab9d4..821c3e8 100644
+index d5ab9d4..703f6a3 100644
 --- a/src/layout/index.vue
 +++ b/src/layout/index.vue
-@@ -46,21 +46,25 @@
+@@ -8,16 +8,10 @@
+         <el-header class="app-header">
+           <g-header></g-header>
+         </el-header>
+-        <div class="header-tags">
+-          <tags></tags>
+-        </div>
+-
+         <el-main class="app-main">
+           <router-view v-slot="{ Component }">
+             <transition mode="out-in" name="el-fade-in-linear">
+-              <keep-alive :include="cachedTags">
+-                <component :is="Component"/>
+-              </keep-alive>
++              <component :is="Component"/>
+             </transition>
+           </router-view>
+         </el-main>
+@@ -28,39 +22,28 @@
+ 
+ <script setup>
+   import { useAppStore } from '@/store/app'
+-  import { useTagsStore } from '@/store/tags'
+-  import { ref, computed } from 'vue'
+-  import Tags from '@/layout/components/tags/index.vue'
++  import { computed } from 'vue'
+   import GAside from '@/layout/components/aside.vue'
+   import GHeader from '@/layout/components/header.vue'
+ 
+   const appStore = useAppStore()
+-  const tagStore = useTagsStore()
+   const sideBarWidth = computed(() => appStore.setting.locale.sideBarWidth)
+   const leftWidth = computed(() => appStore.setting.sideIsCollapse ? '64px' : 'var(--sideBarWidth)')
+-
+-  const cachedTags = ref([])
+-
+-  cachedTags.value = tagStore.cached
+ </script>
  
  <style lang="scss" scoped>
  .app-header {
 -  background-color: #3f454b;
 -  color: var(--basicWhite);
+-  display: flex;
+-  height: 50px;
+-}
+-
+-.header-tags {
+-  height: auto;
+-  border-bottom: 1px solid #eee;
 +  background-color: var(--el-bg-color);
 +  color: var(--el-text-color-primary);
    display: flex;
--  height: 50px;
+-  padding: 0;
 +  align-items: center;
 +  height: 64px;
 +  border-bottom: 1px solid var(--card-border);
- }
- 
- .header-tags {
-   height: auto;
--  border-bottom: 1px solid #eee;
-+  background: var(--el-bg-color);
-+  border-bottom: 1px solid var(--card-border);
-   display: flex;
-   padding: 0;
  }
  
  .app-left {
@@ -3579,7 +3614,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..044ba92 100644
+index 386bb16..756efa7 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,7 +192,7 @@
@@ -3609,7 +3644,7 @@ index 386bb16..044ba92 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
-@@ -531,5 +531,287 @@
+@@ -531,5 +531,290 @@
    },
    "Remark": {
      "One": "Remark"
@@ -3895,16 +3930,19 @@ index 386bb16..044ba92 100644
 +  },
 +  "KeepIfEmpty": {
 +    "One": "Leave empty to keep"
++  },
++  "MyPeer": {
++    "One": "My devices"
    }
 -}
 +}
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..a8a17f4
+index 0000000..da4dbee
 --- /dev/null
 +++ b/src/utils/i18n/th.json
-@@ -0,0 +1,803 @@
+@@ -0,0 +1,806 @@
 +{
 +  "Login": {
 +    "One": "เข้าสู่ระบบ"
@@ -4706,6 +4744,9 @@ index 0000000..a8a17f4
 +  },
 +  "KeepIfEmpty": {
 +    "One": "เว้นว่างไว้ = ไม่เปลี่ยน"
++  },
++  "MyPeer": {
++    "One": "เครื่องของฉัน"
 +  }
 +}
 \ No newline at end of file
