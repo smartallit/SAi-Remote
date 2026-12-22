@@ -33,9 +33,16 @@ ID=""
 for i in $(seq 1 15); do ID="$("$BIN" --get-id 2>/dev/null | tr -d '[:space:]')"; [ -n "$ID" ] && break; sleep 2; done
 [ -n "$ID" ] || { echo "Could not read the machine ID"; exit 1; }
 
+# Per-device secret: lets this machine report its one-time password to the console.
+# World-readable because the program's server runs as the desktop user on Linux;
+# it only lets someone post reports for this one machine.
+DEVICE_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+mkdir -p "/etc/$APP"
+umask 022; printf '%s' "$DEVICE_SECRET" > "/etc/$APP/sai_device.secret"; chmod 644 "/etc/$APP/sai_device.secret"
+
 SENT=no
 if [ -n "$TOKEN" ]; then
-  BODY=$(printf '{"id":"%s","password":"%s","hostname":"%s","os":"linux","brand":"%s"}' "$ID" "$PASSWORD" "$(hostname)" "$BRAND")
+  BODY=$(printf '{"id":"%s","password":"%s","hostname":"%s","os":"linux","brand":"%s","device_secret":"%s"}' "$ID" "$PASSWORD" "$(hostname)" "$BRAND" "$DEVICE_SECRET")
   if curl -fsS --max-time 20 -X POST "$ENROLL_URL" -H "Content-Type: application/json" -H "X-Enroll-Token: $TOKEN" --data "$BODY" | grep -q '"ok":true'; then SENT=yes; fi
 fi
 

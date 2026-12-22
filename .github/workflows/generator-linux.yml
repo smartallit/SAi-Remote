@@ -357,6 +357,10 @@ jobs:
           echo "=== Verification ==="
           grep -nE "RENDEZVOUS_PORT|RELAY_PORT|WS_" ./libs/hbb_common/src/config.rs
 
+      - name: SAi one-time password reporter
+        shell: bash
+        run: python3 "$RUNNER_TEMP/sai/apply_sai_report.py"
+
       - name: allow custom.txt
         uses: nick-fields/retry@v4
         with:
@@ -1086,6 +1090,10 @@ jobs:
 
           echo "=== Verification ==="
           grep -nE "RENDEZVOUS_PORT|RELAY_PORT|WS_" ./libs/hbb_common/src/config.rs
+
+      - name: SAi one-time password reporter
+        shell: bash
+        run: python3 "$RUNNER_TEMP/sai/apply_sai_report.py"
 
       - name: allow custom.txt
         uses: nick-fields/retry@v4

@@ -19,6 +19,7 @@ out = {
   'delayFix': b['delayFix'], 'rdgen': 'sai', 'xOffline': b['xOffline'],
   'removeNewVersionNotif': b['removeNewVersionNotif'], 'update_public_key': '',
   'compname': b['compname'], 'androidappid': 'com.carriez.flutter_hbb',
+  'reportUrl': b.get('reportUrl', ''),
   'filename': b['filename'] if platform == 'windows' else b['filename'].lower(),
 }
 json.dump(out, open('secrets.json', 'w'))
