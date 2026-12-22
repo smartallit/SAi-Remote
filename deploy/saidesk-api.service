@@ -1,0 +1,20 @@
+[Unit]
+Description=SAiDesk-Remote Support (API + web console)
+After=network-online.target rustdesk-hbbs.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/saidesk-support
+ExecStart=/opt/saidesk-support/bin/apimain
+Environment=TZ=Asia/Bangkok
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

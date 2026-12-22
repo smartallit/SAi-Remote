@@ -1,0 +1,87 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 8da29a2..369d042 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -3,4 +3,5 @@ pub use rendezvous_server::*;
+ pub mod common;
+ mod database;
+ mod peer;
++mod id_blocker;
+ mod version;
+diff --git a/src/rendezvous_server.rs b/src/rendezvous_server.rs
+index dff45eb..564e305 100644
+--- a/src/rendezvous_server.rs
++++ b/src/rendezvous_server.rs
+@@ -151,6 +151,7 @@ impl RendezvousServer {
+         let mut listener2 = create_tcp_listener(nat_port).await?;
+         let mut listener3 = create_tcp_listener(ws_port).await?;
+         let test_addr = std::env::var("TEST_HBBS").unwrap_or_default();
++        crate::id_blocker::load();
+         if std::env::var("ALWAYS_USE_RELAY")
+             .unwrap_or_default()
+             .to_uppercase()
+@@ -495,6 +496,9 @@ impl RendezvousServer {
+                     if let Some(sink) = sink.take() {
+                         self.tcp_punch.lock().await.insert(try_into_v4(addr), sink);
+                     }
++                    if crate::id_blocker::is_blocked(&rf.id) {
++                        return true;
++                    }
+                     if let Some(peer) = self.pm.get_in_memory(&rf.id).await {
+                         let mut msg_out = RendezvousMessage::new();
+                         rf.socket_addr = AddrMangle::encode(addr).into();
+@@ -567,6 +571,10 @@ impl RendezvousServer {
+         socket_addr: SocketAddr,
+         socket: &mut FramedSocket,
+     ) -> ResultType<()> {
++        if crate::id_blocker::is_blocked(&id) {
++            log::debug!("Rejected registration of blocked id {:?} from {:?}", id, socket_addr);
++            return Ok(());
++        }
+         let (request_pk, ip_change) = if let Some(old) = self.pm.get_in_memory(&id).await {
+             let mut old = old.write().await;
+             let ip = socket_addr.ip();
+@@ -689,6 +697,15 @@ impl RendezvousServer {
+             return Ok((msg_out, None));
+         }
+         let id = ph.id;
++        if crate::id_blocker::is_blocked(&id) {
++            log::info!("Rejected connection to blocked id {:?} from {:?}", id, addr);
++            let mut msg_out = RendezvousMessage::new();
++            msg_out.set_punch_hole_response(PunchHoleResponse {
++                other_failure: String::from(crate::id_blocker::BLOCKED_MESSAGE),
++                ..Default::default()
++            });
++            return Ok((msg_out, None));
++        }
+         // punch hole request from A, relay to B,
+         // check if in same intranet first,
+         // fetch local addrs if in same intranet.
+@@ -934,14 +951,15 @@ impl RendezvousServer {
+         match fds.next() {
+             Some("h") => {
+                 res = format!(
+-                    "{}\n{}\n{}\n{}\n{}\n{}\n{}\n",
++                    "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n",
+                     "relay-servers(rs) <separated by ,>",
+                     "reload-geo(rg)",
+                     "ip-blocker(ib) [<ip>|<number>] [-]",
+                     "ip-changes(ic) [<id>|<number>] [-]",
+                     "punch-requests(pr) [<number>] [-]",
+                     "always-use-relay(aur)",
+-                    "test-geo(tg) <ip1> <ip2>"
++                    "test-geo(tg) <ip1> <ip2>",
++                    "id-blocker(idb) [<id>] [-]"
+                 )
+             }
+             Some("relay-servers" | "rs") => {
+@@ -1073,6 +1091,9 @@ impl RendezvousServer {
+                     );
+                 }
+             }
++            Some("id-blocker" | "idb") => {
++                res = crate::id_blocker::command(fds);
++            }
+             Some("test-geo" | "tg") => {
+                 if let Some(rs) = fds.next() {
+                     if let Ok(a) = rs.parse::<IpAddr>() {
