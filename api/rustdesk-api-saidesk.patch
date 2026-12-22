@@ -543,6 +543,20 @@ index 0000000..04c8193
 +	}
 +	response.Success(c, gin.H{"list": rows[lo:hi], "total": n, "duration": total, "active": active})
 +}
+diff --git a/http/controller/api/audit.go b/http/controller/api/audit.go
+index a8c01dd..83f91b6 100644
+--- a/http/controller/api/audit.go
++++ b/http/controller/api/audit.go
+@@ -37,7 +37,8 @@ func (a *Audit) AuditConn(c *gin.Context) {
+ 	if af.Action == model.AuditActionNew {
+ 		service.AllService.AuditService.CreateAuditConn(ac)
+ 	} else if af.Action == model.AuditActionClose {
+-		ex := service.AllService.AuditService.InfoByPeerIdAndConnId(af.Id, af.ConnId)
++		// connection ids can repeat, so only a session that is still open can be closed
++		ex := service.AllService.AuditService.OpenByPeerIdAndConnId(af.Id, af.ConnId)
+ 		if ex.Id != 0 {
+ 			ex.CloseTime = time.Now().Unix()
+ 			service.AllService.AuditService.UpdateAuditConn(ex)
 diff --git a/http/controller/api/index.go b/http/controller/api/index.go
 index 270b6b7..06fc8ce 100644
 --- a/http/controller/api/index.go
@@ -1497,10 +1511,10 @@ index 0000000..dcdb6bc
 +}
 diff --git a/service/saiLog.go b/service/saiLog.go
 new file mode 100644
-index 0000000..596e91b
+index 0000000..713a6b1
 --- /dev/null
 +++ b/service/saiLog.go
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,50 @@
 +package service
 +
 +import (
@@ -1543,6 +1557,13 @@ index 0000000..596e91b
 +	default:
 +		return "lost", dur(a.LastSeen)
 +	}
++}
++
++// OpenByPeerIdAndConnId is the newest session with this connection id that has no end yet.
++func (as *AuditService) OpenByPeerIdAndConnId(peerId string, connId int64) (res *model.AuditConn) {
++	res = &model.AuditConn{}
++	DB.Where("peer_id = ? and conn_id = ? and close_time = 0", peerId, connId).Order("id desc").Limit(1).Find(res)
++	return
 +}
 diff --git a/service/saiTotp.go b/service/saiTotp.go
 new file mode 100644
