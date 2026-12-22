@@ -1113,10 +1113,10 @@ index 0000000..ebf206e
 +}
 diff --git a/src/api/sai.js b/src/api/sai.js
 new file mode 100644
-index 0000000..35f7a2d
+index 0000000..570fc62
 --- /dev/null
 +++ b/src/api/sai.js
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,19 @@
 +import request from '@/utils/request'
 +
 +const get = (url, params) => request({ url, params })
@@ -1127,6 +1127,7 @@ index 0000000..35f7a2d
 +export const deleteDevices = (ids) => post('/sai/devices/delete', { ids })
 +export const blockDevices = (ids, block) => post('/sai/devices/block', { ids, block })
 +export const revealPassword = (id, kind) => post('/sai/devices/reveal', { id, kind })
++export const sessionLogs = (params) => get('/sai/logs', params)
 +export const passwordViews = () => get('/sai/passwordViews')
 +export const enrollToken = () => get('/sai/enrollToken')
 +export const totpStatus = () => get('/sai/totp/status')
@@ -3287,7 +3288,7 @@ index d5ab9d4..821c3e8 100644
  
  .app-container {
 diff --git a/src/router/index.js b/src/router/index.js
-index 7a18b97..56d40ac 100644
+index 7a18b97..8d08f23 100644
 --- a/src/router/index.js
 +++ b/src/router/index.js
 @@ -32,6 +32,21 @@ const constantRoutes = [
@@ -3340,6 +3341,15 @@ index 7a18b97..56d40ac 100644
        },
        {
          path: 'group',
+@@ -182,7 +209,7 @@ export const asyncRoutes = [
+         path: '/auditConn',
+         name: 'AuditConn',
+         meta: { title: 'AuditConnLog', icon: 'Tickets' /*keepAlive: true*/ },
+-        component: () => import('@/views/audit/connList.vue'),
++        component: () => import('@/views/sai/logs.vue'),
+       },
+       {
+         path: '/auditFile',
 diff --git a/src/store/app.js b/src/store/app.js
 index 46caaf3..51b32f0 100644
 --- a/src/store/app.js
@@ -3569,7 +3579,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..9b702e4 100644
+index 386bb16..6151d76 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,7 +192,7 @@
@@ -3599,7 +3609,7 @@ index 386bb16..9b702e4 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
-@@ -531,5 +531,209 @@
+@@ -531,5 +531,272 @@
    },
    "Remark": {
      "One": "Remark"
@@ -3807,16 +3817,79 @@ index 386bb16..9b702e4 100644
 +  },
 +  "NoLiveStatus": {
 +    "One": "Cannot read live status from hbbs right now"
++  },
++  "SessionLog": {
++    "One": "Remote session log"
++  },
++  "Sessions": {
++    "One": "Sessions"
++  },
++  "TotalTime": {
++    "One": "Total time"
++  },
++  "ActiveNow": {
++    "One": "Active now"
++  },
++  "ExportExcel": {
++    "One": "Export CSV"
++  },
++  "SearchLog": {
++    "One": "Search ID, name, IP"
++  },
++  "FromDate": {
++    "One": "From"
++  },
++  "ToDate": {
++    "One": "To"
++  },
++  "StartTime": {
++    "One": "Started"
++  },
++  "EndTime": {
++    "One": "Ended"
++  },
++  "Controlled": {
++    "One": "Controlled device"
++  },
++  "ControllerId": {
++    "One": "Controller ID"
++  },
++  "ControlledId": {
++    "One": "Controlled ID"
++  },
++  "SessionRemote": {
++    "One": "Remote control"
++  },
++  "SessionFile": {
++    "One": "File transfer"
++  },
++  "SessionPort": {
++    "One": "Port forward"
++  },
++  "SessionCamera": {
++    "One": "View camera"
++  },
++  "SessionActive": {
++    "One": "Active"
++  },
++  "SessionEnded": {
++    "One": "Ended"
++  },
++  "SessionLost": {
++    "One": "Lost"
++  },
++  "SessionFailed": {
++    "One": "Not authorised"
    }
 -}
 +}
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..d48c6cb
+index 0000000..29d02e2
 --- /dev/null
 +++ b/src/utils/i18n/th.json
-@@ -0,0 +1,725 @@
+@@ -0,0 +1,788 @@
 +{
 +  "Login": {
 +    "One": "เข้าสู่ระบบ"
@@ -4540,6 +4613,69 @@ index 0000000..d48c6cb
 +  },
 +  "NoLiveStatus": {
 +    "One": "อ่านสถานะออนไลน์จาก hbbs ไม่ได้ในขณะนี้"
++  },
++  "SessionLog": {
++    "One": "ประวัติการรีโมท"
++  },
++  "Sessions": {
++    "One": "ทั้งหมด"
++  },
++  "TotalTime": {
++    "One": "เวลารวม"
++  },
++  "ActiveNow": {
++    "One": "กำลังรีโมทอยู่"
++  },
++  "ExportExcel": {
++    "One": "ส่งออก Excel (CSV)"
++  },
++  "SearchLog": {
++    "One": "ค้นหา ID, ชื่อ, IP"
++  },
++  "FromDate": {
++    "One": "ตั้งแต่"
++  },
++  "ToDate": {
++    "One": "ถึง"
++  },
++  "StartTime": {
++    "One": "เวลาเริ่ม"
++  },
++  "EndTime": {
++    "One": "เวลาสิ้นสุด"
++  },
++  "Controlled": {
++    "One": "เครื่องที่ถูกรีโมท"
++  },
++  "ControllerId": {
++    "One": "ID ผู้รีโมท"
++  },
++  "ControlledId": {
++    "One": "ID เครื่องที่ถูกรีโมท"
++  },
++  "SessionRemote": {
++    "One": "รีโมทหน้าจอ"
++  },
++  "SessionFile": {
++    "One": "โอนไฟล์"
++  },
++  "SessionPort": {
++    "One": "ต่อพอร์ต"
++  },
++  "SessionCamera": {
++    "One": "ดูกล้อง"
++  },
++  "SessionActive": {
++    "One": "กำลังเชื่อมต่อ"
++  },
++  "SessionEnded": {
++    "One": "จบแล้ว"
++  },
++  "SessionLost": {
++    "One": "ขาดการติดต่อ"
++  },
++  "SessionFailed": {
++    "One": "เข้าไม่สำเร็จ"
 +  }
 +}
 \ No newline at end of file
@@ -5949,6 +6085,186 @@ index 0000000..c73c1bf
 +  .sub { font-size: 12px; color: #6B7280; }
 +  .copy { cursor: pointer; margin-left: 6px; }
 +  .pager { margin-top: 16px; justify-content: flex-end; }
++</style>
+diff --git a/src/views/sai/logs.vue b/src/views/sai/logs.vue
+new file mode 100644
+index 0000000..bb6b228
+--- /dev/null
++++ b/src/views/sai/logs.vue
+@@ -0,0 +1,174 @@
++<template>
++  <div>
++    <div class="page-head">
++      <div>
++        <h1>{{ T('SessionLog') }}</h1>
++        <p>
++          {{ T('Sessions') }} {{ total }} · {{ T('TotalTime') }} {{ span(sum) }} ·
++          {{ T('ActiveNow') }} {{ active }}
++        </p>
++      </div>
++      <div>
++        <el-button :icon="Refresh" :loading="loading" @click="load">{{ T('Refresh') }}</el-button>
++        <el-button type="primary" :icon="Download" @click="exportCsv">{{ T('ExportExcel') }}</el-button>
++      </div>
++    </div>
++
++    <el-card shadow="never">
++      <div class="filters">
++        <el-input v-model="query.q" :placeholder="T('SearchLog')" :prefix-icon="Search" clearable style="width: 280px"/>
++        <el-date-picker v-model="range" type="datetimerange" format="DD/MM/YYYY HH:mm"
++                        :default-time="dayEdges" :start-placeholder="T('FromDate')"
++                        :end-placeholder="T('ToDate')" style="width: 360px; flex: none"/>
++        <el-select v-model="query.type" :placeholder="T('Type')" clearable style="width: 160px">
++          <el-option v-for="(k, i) in TYPES" :key="k" :label="T(k)" :value="i"/>
++        </el-select>
++        <el-select v-model="query.state" :placeholder="T('Status')" clearable style="width: 160px">
++          <el-option v-for="(k, s) in STATES" :key="s" :label="T(k.label)" :value="s"/>
++        </el-select>
++      </div>
++
++      <el-table :data="rows" v-loading="loading">
++        <el-table-column :label="T('StartTime')" min-width="150">
++          <template #default="{row}">{{ time(row.start) }}</template>
++        </el-table-column>
++        <el-table-column :label="T('EndTime')" min-width="150">
++          <template #default="{row}">{{ row.end ? time(row.end) : '-' }}</template>
++        </el-table-column>
++        <el-table-column :label="T('Duration')" min-width="120">
++          <template #default="{row}">{{ row.state === 'failed' || (row.state === 'lost' && !row.duration) ? '-' : span(row.duration) }}</template>
++        </el-table-column>
++        <el-table-column :label="T('Controller')" min-width="170">
++          <template #default="{row}">
++            <div class="strong">{{ row.from_name || row.from_host || '-' }}</div>
++            <div class="mono sub">{{ row.from_peer }}</div>
++          </template>
++        </el-table-column>
++        <el-table-column :label="T('Controlled')" min-width="170">
++          <template #default="{row}">
++            <div class="strong">{{ row.peer_name || '-' }}</div>
++            <div class="mono sub">{{ row.peer_id }}</div>
++          </template>
++        </el-table-column>
++        <el-table-column label="IP" prop="ip" min-width="130"/>
++        <el-table-column :label="T('Type')" min-width="110">
++          <template #default="{row}">{{ T(TYPES[row.type] || 'Common') }}</template>
++        </el-table-column>
++        <el-table-column :label="T('Status')" min-width="130">
++          <template #default="{row}">
++            <el-tag :type="STATES[row.state].tag">{{ T(STATES[row.state].label) }}</el-tag>
++          </template>
++        </el-table-column>
++      </el-table>
++
++      <el-pagination background class="pager" layout="total, sizes, prev, pager, next, jumper"
++                     :page-sizes="[10, 20, 50, 100]" v-model:page-size="query.page_size"
++                     v-model:current-page="query.page" :total="total"/>
++    </el-card>
++  </div>
++</template>
++
++<script setup>
++import { onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
++import { Download, Refresh, Search } from '@element-plus/icons'
++import { sessionLogs } from '@/api/sai'
++import { T } from '@/utils/i18n'
++import { downBlob } from '@/utils/file'
++
++const TYPES = ['SessionRemote', 'SessionFile', 'SessionPort', 'SessionCamera']
++const STATES = {
++  active: { label: 'SessionActive', tag: 'success' },
++  ended: { label: 'SessionEnded', tag: 'info' },
++  lost: { label: 'SessionLost', tag: 'warning' },
++  failed: { label: 'SessionFailed', tag: 'danger' },
++}
++const dayEdges = [new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]
++
++const query = reactive({ q: '', type: '', state: '', page: 1, page_size: 20 })
++const range = ref(null)
++const rows = ref([])
++const total = ref(0)
++const sum = ref(0)
++const active = ref(0)
++const loading = ref(false)
++
++const pad = n => String(n).padStart(2, '0')
++const time = s => {
++  const d = new Date(s * 1000)
++  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
++}
++const span = s => `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`
++
++const params = () => ({
++  ...query,
++  from: range.value ? Math.floor(range.value[0] / 1000) : '',
++  to: range.value ? Math.floor(range.value[1] / 1000) : '',
++})
++
++let seq = 0
++const load = async () => {
++  const mine = ++seq
++  loading.value = true
++  const res = await sessionLogs(params()).catch(_ => false)
++  if (mine !== seq) return
++  loading.value = false
++  if (res) {
++    rows.value = res.data.list
++    total.value = res.data.total
++    sum.value = res.data.duration
++    active.value = res.data.active
++  }
++}
++
++// Names come from remote programs, so keep spreadsheets from reading them as formulas.
++const cell = v => {
++  let s = String(v ?? '')
++  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
++  return `"${s.replace(/"/g, '""')}"`
++}
++const exportCsv = async () => {
++  const res = await sessionLogs({ ...params(), page: 1, page_size: 50000 }).catch(_ => false)
++  if (!res) return
++  const head = ['StartTime', 'EndTime', 'Duration', 'Controller', 'ControllerId', 'Controlled', 'ControlledId', 'IP', 'Type', 'Status']
++  const lines = res.data.list.map(r => [
++    time(r.start), r.end ? time(r.end) : '', r.state === 'failed' ? '' : span(r.duration),
++    r.from_name || r.from_host, r.from_peer, r.peer_name, r.peer_id, r.ip,
++    T(TYPES[r.type] || 'Common'), T(STATES[r.state].label),
++  ])
++  const csv = [head.map(k => k === 'IP' ? k : T(k)), ...lines].map(l => l.map(cell).join(',')).join('\r\n')
++  downBlob(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), 'saidesk-session-log.csv')
++}
++
++const reload = () => query.page === 1 ? load() : (query.page = 1)
++let typing
++watch(() => query.q, () => {
++  clearTimeout(typing)
++  typing = setTimeout(reload, 300)
++})
++watch([() => query.type, () => query.state, range, () => query.page_size], reload)
++watch(() => query.page, load)
++
++let timer
++const start = () => {
++  clearInterval(timer)
++  load()
++  timer = setInterval(load, 15000)
++}
++const stop = () => clearInterval(timer)
++onMounted(start)
++onActivated(start)
++onDeactivated(stop)
++onUnmounted(stop)
++</script>
++
++<style scoped lang="scss">
++.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;
++  h1 { margin: 0; font-size: 22px; }
++  p { margin: 4px 0 0; color: var(--el-text-color-secondary); font-size: 13px; }
++}
++.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
++.strong { font-weight: 600; }
++.mono { font-family: monospace; }
++.sub { color: var(--el-text-color-secondary); font-size: 12px; }
++.pager { justify-content: flex-end; margin-top: 16px; }
 +</style>
 diff --git a/src/views/sai/secret.vue b/src/views/sai/secret.vue
 new file mode 100644
