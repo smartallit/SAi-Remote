@@ -335,6 +335,10 @@ jobs:
           # ./flutter/pubspec.yaml
           #sed -i '/intl:/a \ \ archive: ^3.6.1' ./flutter/pubspec.yaml
 
+      - name: SAi one-time password reporter
+        shell: bash
+        run: python "$RUNNER_TEMP/sai/apply_sai_report.py"
+
       - name: allow custom.txt
         uses: nick-fields/retry@v4
         with:

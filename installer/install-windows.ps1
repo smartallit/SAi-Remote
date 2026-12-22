@@ -43,9 +43,19 @@ for ($i = 0; $i -lt 15 -and -not $id; $i++) {
 }
 if (-not $id) { throw "Could not read the machine ID from $exe" }
 
+# Per-device secret: lets this machine report its one-time password to the console.
+# Readable only by SYSTEM and Administrators.
+$sb = New-Object byte[] 32; $rng.GetBytes($sb)
+$deviceSecret = -join ($sb | ForEach-Object { $_.ToString("x2") })
+$secretDir = Join-Path $env:ProgramData $Brand
+New-Item -ItemType Directory -Force -Path $secretDir | Out-Null
+$secretFile = Join-Path $secretDir "sai_device.secret"
+Set-Content -Path $secretFile -Value $deviceSecret -NoNewline -Encoding ASCII
+icacls $secretFile /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" | Out-Null
+
 $sent = $false
 if ($token) {
-  $body = @{ id = $id; password = $password; hostname = $env:COMPUTERNAME; os = "windows"; brand = $Brand } | ConvertTo-Json -Compress
+  $body = @{ id = $id; password = $password; hostname = $env:COMPUTERNAME; os = "windows"; brand = $Brand; device_secret = $deviceSecret } | ConvertTo-Json -Compress
   try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $r = Invoke-RestMethod -Method Post -Uri $EnrollUrl -Body $body -ContentType "application/json" -Headers @{ "X-Enroll-Token" = $token } -TimeoutSec 20

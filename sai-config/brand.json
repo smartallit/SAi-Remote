@@ -45,5 +45,6 @@
   },
   "hard_settings": {
     "disable-account": "Y"
-  }
+  },
+  "reportUrl": "https://support.smartallit.com/api/sai/report"
 }
