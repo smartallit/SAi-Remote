@@ -3,6 +3,7 @@
 #   sudo ./install.sh api      install/upgrade the web console + API on :21114
 #   sudo ./install.sh hbbs     swap /usr/bin/hbbs for the build with ID blocking (backs up the original)
 #   sudo ./install.sh firewall open 21114/tcp in ufw
+#   sudo ./install.sh https    Caddy with an automatic certificate (needs ports 80/443)
 #   sudo ./install.sh rollback-hbbs   put the original hbbs back
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,6 +19,8 @@ api)
   [ -f "$DEST/conf/config.yaml" ] || cp "$HERE/conf/config.yaml" "$DEST/conf/config.yaml"
   mkdir -p "$DEST/conf/admin"; cp -rn "$HERE/conf/admin/." "$DEST/conf/admin/" 2>/dev/null || true
   chmod 700 "$DEST/data"; chmod 600 "$DEST/conf/config.yaml"
+  # only the local reverse proxy may set the client address
+  sed -i 's/^\(\s*trust-proxy:\) ""/\1 "127.0.0.1"/' "$DEST/conf/config.yaml"
   install -m 644 "$HERE/saidesk-api.service" /etc/systemd/system/saidesk-api.service
   systemctl daemon-reload
   systemctl enable saidesk-api >/dev/null
@@ -47,9 +50,35 @@ rollback-hbbs)
   systemctl restart rustdesk-hbbs
   echo "restored $ORIG"
   ;;
+https)
+  # Needs TCP 80 and 443 forwarded here. For web remote over HTTPS, the router must also
+  # forward external 21118 -> 31118 and 21119 -> 31119 on this host.
+  DOMAIN="${2:-support.smartallit.com}"
+  apt-get update -q && apt-get install -y -q caddy
+  [ -f /etc/caddy/Caddyfile.orig ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.orig
+  cat > /etc/caddy/Caddyfile <<CADDY
+$DOMAIN {
+  reverse_proxy 127.0.0.1:21114
+}
+https://$DOMAIN:31118 {
+  reverse_proxy 127.0.0.1:21118
+}
+https://$DOMAIN:31119 {
+  reverse_proxy 127.0.0.1:21119
+}
+CADDY
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  for p in 80 443 31118 31119; do ufw allow "$p/tcp" comment 'SAiDesk HTTPS'; done
+  systemctl enable caddy >/dev/null; systemctl restart caddy
+  sed -i "s#^\(\s*api-server:\) .*#\1 \"https://$DOMAIN\"#" "$DEST/conf/config.yaml"
+  systemctl restart saidesk-api
+  sleep 20
+  curl -sS -o /dev/null -w 'https check: %{http_code}\n' --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/_admin/" || \
+    { echo "certificate not issued yet; check: journalctl -u caddy"; exit 2; }
+  ;;
 firewall)
   ufw allow 21114/tcp comment 'SAiDesk-Remote Support API/console'
   ;;
 *)
-  sed -n 2,7p "$0"; exit 1;;
+  sed -n 2,8p "$0"; exit 1;;
 esac

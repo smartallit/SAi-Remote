@@ -1,0 +1,1316 @@
+diff --git a/cmd/apimain.go b/cmd/apimain.go
+index eddefb2..c1c666d 100644
+--- a/cmd/apimain.go
++++ b/cmd/apimain.go
+@@ -23,7 +23,7 @@ import (
+ 	"github.com/spf13/cobra"
+ )
+ 
+-const DatabaseVersion = 265
++const DatabaseVersion = 266
+ 
+ // @title 管理系统API
+ // @version 1.0
+@@ -290,6 +290,9 @@ func Migrate(version uint) {
+ 	global.Logger.Info("Migrating....", version)
+ 	err := global.DB.AutoMigrate(
+ 		&model.Version{},
++		&model.SaiDevice{},
++		&model.SaiTotp{},
++		&model.SaiPwView{},
+ 		&model.User{},
+ 		&model.UserToken{},
+ 		&model.Tag{},
+diff --git a/http/controller/admin/login.go b/http/controller/admin/login.go
+index 0ff8deb..72d9051 100644
+--- a/http/controller/admin/login.go
++++ b/http/controller/admin/login.go
+@@ -86,6 +86,24 @@ func (ct *Login) Login(c *gin.Context) {
+ 		return
+ 	}
+ 
++	// SAiDesk: second factor. 111 asks the console for the code, 112 says it was wrong.
++	if service.SaiTotpOf(u.Id).Enabled {
++		if f.Totp == "" {
++			response.Fail(c, 111, "TotpRequired")
++			return
++		}
++		if banned, _ := loginLimiter.CheckSecurityStatus(clientIp); banned {
++			response.Fail(c, 101, "Banned")
++			return
++		}
++		if !service.SaiTotpVerify(u.Id, f.Totp) {
++			global.Logger.Warn(fmt.Sprintf("Login Fail: %s %s %s", "TotpError", c.RemoteIP(), clientIp))
++			loginLimiter.RecordFailedAttempt(clientIp)
++			response.Fail(c, 112, "TotpWrong")
++			return
++		}
++	}
++
+ 	ut := service.AllService.UserService.Login(u, &model.LoginLog{
+ 		UserId:   u.Id,
+ 		Client:   model.LoginLogClientWebAdmin,
+diff --git a/http/controller/admin/sai.go b/http/controller/admin/sai.go
+new file mode 100644
+index 0000000..67df3d2
+--- /dev/null
++++ b/http/controller/admin/sai.go
+@@ -0,0 +1,340 @@
++package admin
++
++import (
++	"sort"
++	"strconv"
++	"strings"
++	"time"
++
++	"github.com/gin-gonic/gin"
++	"github.com/lejianwen/rustdesk-api/v2/global"
++	"github.com/lejianwen/rustdesk-api/v2/http/response"
++	"github.com/lejianwen/rustdesk-api/v2/model"
++	"github.com/lejianwen/rustdesk-api/v2/service"
++)
++
++type Sai struct{}
++
++func saiHbbsCmd(cmd, arg string) (string, error) {
++	return service.AllService.ServerCmdService.SendCmd(global.Config.Admin.IdServerPort-1, cmd, arg)
++}
++
++func saiBlocked() (map[string]bool, bool) {
++	set := map[string]bool{}
++	res, err := saiHbbsCmd("idb", "")
++	lines := strings.Fields(res)
++	if err != nil || len(lines) == 0 {
++		return set, false
++	}
++	for _, id := range lines[1:] {
++		set[id] = true
++	}
++	return set, true
++}
++
++// Devices lists devices with filtering, sorting and paging.
++func (s *Sai) Devices(c *gin.Context) {
++	blocked, canBlock := saiBlocked()
++	all, live := service.SaiDevices(blocked)
++
++	stats := gin.H{"total": len(all)}
++	online, blockedN := 0, len(blocked)
++	for _, r := range all {
++		if r.Online {
++			online++
++		}
++	}
++	stats["online"], stats["blocked"] = online, blockedN
++
++	q := strings.ToLower(strings.TrimSpace(c.Query("q")))
++	status := c.Query("status")
++	group, _ := strconv.Atoi(c.Query("group_id"))
++	list := []*service.SaiRow{}
++	for _, r := range all {
++		switch status {
++		case "online":
++			if !r.Online {
++				continue
++			}
++		case "offline":
++			if r.Online {
++				continue
++			}
++		case "blocked":
++			if !r.Blocked {
++				continue
++			}
++		}
++		if group > 0 && r.GroupId != uint(group) {
++			continue
++		}
++		if q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{r.Id, r.Hostname, r.Alias, r.Username, r.Ip, r.Os, r.Brand}, "\n")), q) {
++			continue
++		}
++		list = append(list, r)
++	}
++
++	key := func(r *service.SaiRow) int64 {
++		switch c.Query("sort") {
++		case "registered":
++			return r.RegisteredAt
++		case "connected":
++			return r.LastConnected
++		}
++		return r.LastOnline
++	}
++	sort.SliceStable(list, func(i, j int) bool { return key(list[i]) > key(list[j]) })
++
++	page, _ := strconv.Atoi(c.Query("page"))
++	size, _ := strconv.Atoi(c.Query("page_size"))
++	if page < 1 {
++		page = 1
++	}
++	if size < 1 || size > 5000 {
++		size = 20
++	}
++	total := len(list)
++	from := (page - 1) * size
++	if from > total {
++		from = total
++	}
++	to := from + size
++	if to > total {
++		to = total
++	}
++	response.Success(c, gin.H{"list": list[from:to], "total": total, "page": page, "page_size": size,
++		"stats": stats, "live": live, "can_block": canBlock})
++}
++
++type saiIds struct {
++	Ids []string `json:"ids"`
++}
++
++func (s *Sai) bindIds(c *gin.Context) []string {
++	f := &saiIds{}
++	if err := c.ShouldBindJSON(f); err != nil || len(f.Ids) == 0 || len(f.Ids) > 1000 {
++		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
++		return nil
++	}
++	return f.Ids
++}
++
++func (s *Sai) Delete(c *gin.Context) {
++	ids := s.bindIds(c)
++	if ids == nil {
++		return
++	}
++	for _, id := range ids {
++		if err := service.SaiRemove(id); err != nil {
++			response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++			return
++		}
++	}
++	response.Success(c, len(ids))
++}
++
++type saiSaveItem struct {
++	Id       string  `json:"id"`
++	Alias    *string `json:"alias"`
++	Hostname *string `json:"hostname"`
++	GroupId  *uint   `json:"group_id"`
++}
++
++// Save creates or edits one or many devices; absent fields are left as they are.
++func (s *Sai) Save(c *gin.Context) {
++	f := &struct {
++		Items []saiSaveItem `json:"items"`
++	}{}
++	if err := c.ShouldBindJSON(f); err != nil || len(f.Items) == 0 || len(f.Items) > 1000 {
++		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
++		return
++	}
++	for _, it := range f.Items {
++		id := strings.TrimSpace(it.Id)
++		if id == "" || len(id) > 64 || strings.ContainsAny(id, " \t\r\n") {
++			response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+id)
++			return
++		}
++	}
++	for _, it := range f.Items {
++		id := strings.TrimSpace(it.Id)
++		p := service.AllService.PeerService.FindById(id)
++		p.Id = id
++		if it.Alias != nil {
++			p.Alias = *it.Alias
++		}
++		if it.Hostname != nil {
++			p.Hostname = *it.Hostname
++		}
++		if it.GroupId != nil {
++			p.GroupId = *it.GroupId
++		}
++		if err := service.DB.Save(p).Error; err != nil {
++			response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++			return
++		}
++		service.DB.Model(&model.SaiDevice{}).Where("peer_id = ?", id).Update("hidden_at", 0)
++	}
++	response.Success(c, len(f.Items))
++}
++
++func (s *Sai) Block(c *gin.Context) {
++	f := &struct {
++		Ids   []string `json:"ids"`
++		Block bool     `json:"block"`
++	}{}
++	if err := c.ShouldBindJSON(f); err != nil || len(f.Ids) == 0 || len(f.Ids) > 1000 {
++		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
++		return
++	}
++	done := 0
++	for _, id := range f.Ids {
++		if id == "" || strings.ContainsAny(id, " \t\r\n") {
++			continue
++		}
++		arg := id
++		if !f.Block {
++			arg = id + " -"
++		}
++		if res, err := saiHbbsCmd("idb", arg); err == nil && strings.TrimSpace(res) == "OK" {
++			done++
++		}
++	}
++	response.Success(c, done)
++}
++
++// Reveal returns one stored password and records who looked.
++func (s *Sai) Reveal(c *gin.Context) {
++	f := &struct {
++		Id   string `json:"id"`
++		Kind string `json:"kind"`
++	}{}
++	if err := c.ShouldBindJSON(f); err != nil || (f.Kind != "password" && f.Kind != "otp") {
++		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
++		return
++	}
++	d := service.SaiDeviceOf(f.Id)
++	enc := d.PwEnc
++	if f.Kind == "otp" {
++		enc = d.OtpEnc
++	}
++	if enc == "" {
++		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
++		return
++	}
++	plain, err := service.SaiDecrypt(enc, f.Kind+":"+f.Id)
++	if err != nil {
++		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
++		return
++	}
++	u := service.AllService.UserService.CurUser(c)
++	if err := service.DB.Create(&model.SaiPwView{UserId: u.Id, Username: u.Username, PeerId: f.Id, Kind: f.Kind, Ip: c.ClientIP()}).Error; err != nil {
++		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
++		return
++	}
++	c.Header("Cache-Control", "no-store")
++	response.Success(c, gin.H{"value": plain})
++}
++
++func (s *Sai) PasswordViews(c *gin.Context) {
++	list := []*model.SaiPwView{}
++	service.DB.Order("id desc").Limit(500).Find(&list)
++	response.Success(c, list)
++}
++
++func (s *Sai) TotpStatus(c *gin.Context) {
++	u := service.AllService.UserService.CurUser(c)
++	response.Success(c, gin.H{"enabled": service.SaiTotpOf(u.Id).Enabled})
++}
++
++func (s *Sai) TotpSetup(c *gin.Context) {
++	u := service.AllService.UserService.CurUser(c)
++	if service.SaiTotpOf(u.Id).Enabled {
++		response.Fail(c, 101, "2FA is already enabled")
++		return
++	}
++	secret, uri, err := service.SaiTotpSetup(u.Id, u.Username)
++	if err != nil {
++		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++		return
++	}
++	c.Header("Cache-Control", "no-store")
++	response.Success(c, gin.H{"secret": secret, "uri": uri})
++}
++
++type saiCode struct {
++	Code     string `json:"code"`
++	Password string `json:"password"`
++}
++
++func (s *Sai) TotpEnable(c *gin.Context) {
++	u := service.AllService.UserService.CurUser(c)
++	f := &saiCode{}
++	_ = c.ShouldBindJSON(f)
++	if service.SaiTotpOf(u.Id).Enabled || !service.SaiTotpVerify(u.Id, f.Code) {
++		response.Fail(c, 101, "TotpWrong")
++		return
++	}
++	codes, err := service.SaiTotpEnable(u.Id)
++	if err != nil {
++		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++		return
++	}
++	response.Success(c, gin.H{"recovery": codes})
++}
++
++func (s *Sai) TotpDisable(c *gin.Context) {
++	u := service.AllService.UserService.CurUser(c)
++	f := &saiCode{}
++	_ = c.ShouldBindJSON(f)
++	ip := c.ClientIP()
++	if banned, _ := global.LoginLimiter.CheckSecurityStatus(ip); banned {
++		response.Fail(c, 101, "Banned")
++		return
++	}
++	if service.AllService.UserService.InfoByUsernamePassword(u.Username, f.Password).Id != u.Id || !service.SaiTotpVerify(u.Id, f.Code) {
++		global.LoginLimiter.RecordFailedAttempt(ip)
++		time.Sleep(time.Second)
++		response.Fail(c, 101, "TotpWrong")
++		return
++	}
++	if err := service.SaiTotpDisable(u.Id); err != nil {
++		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++		return
++	}
++	response.Success(c, nil)
++}
++
++// TotpReset lets an admin turn off 2FA of a user who lost their phone.
++func (s *Sai) TotpReset(c *gin.Context) {
++	f := &struct {
++		UserId uint `json:"user_id"`
++	}{}
++	if err := c.ShouldBindJSON(f); err != nil || f.UserId == 0 || f.UserId == service.AllService.UserService.CurUser(c).Id {
++		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
++		return
++	}
++	if err := service.SaiTotpDisable(f.UserId); err != nil {
++		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++		return
++	}
++	response.Success(c, nil)
++}
++
++// TotpUsers lists the ids of users with 2FA on.
++func (s *Sai) TotpUsers(c *gin.Context) {
++	ids := []uint{}
++	service.DB.Model(&model.SaiTotp{}).Where("enabled = ?", true).Pluck("user_id", &ids)
++	response.Success(c, ids)
++}
++
++// EnrollToken shows the installer token to an admin.
++func (s *Sai) EnrollToken(c *gin.Context) {
++	t, err := service.SaiEnrollToken()
++	if err != nil {
++		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++		return
++	}
++	c.Header("Cache-Control", "no-store")
++	response.Success(c, gin.H{"token": t})
++}
+diff --git a/http/controller/api/login.go b/http/controller/api/login.go
+index e2e3cb8..d694488 100644
+--- a/http/controller/api/login.go
++++ b/http/controller/api/login.go
+@@ -68,6 +68,12 @@ func (l *Login) Login(c *gin.Context) {
+ 		return
+ 	}
+ 
++	// SAiDesk: this login has no second step, so accounts with 2FA cannot use it.
++	if service.SaiTotpOf(u.Id).Enabled {
++		response.Error(c, "This account uses two-factor login. Sign in from the web console.")
++		return
++	}
++
+ 	//根据refer判断是webclient还是app
+ 	ref := c.GetHeader("referer")
+ 	if ref != "" {
+diff --git a/http/controller/api/sai.go b/http/controller/api/sai.go
+new file mode 100644
+index 0000000..af06f67
+--- /dev/null
++++ b/http/controller/api/sai.go
+@@ -0,0 +1,169 @@
++package api
++
++import (
++	"crypto/sha256"
++	"crypto/subtle"
++	"encoding/hex"
++	"net"
++	"net/http"
++	"os"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/gin-gonic/gin"
++	"github.com/lejianwen/rustdesk-api/v2/service"
++)
++
++// Sai receives passwords from the client installer. It is write-only.
++type Sai struct{}
++
++var saiHits = struct {
++	sync.Mutex
++	at map[string][]int64
++}{at: map[string][]int64{}}
++
++func saiLimited(ip string) bool {
++	saiHits.Lock()
++	defer saiHits.Unlock()
++	now := time.Now().Unix()
++	if len(saiHits.at) > 10000 {
++		saiHits.at = map[string][]int64{}
++	}
++	keep := []int64{}
++	for _, t := range saiHits.at[ip] {
++		if now-t < 60 {
++			keep = append(keep, t)
++		}
++	}
++	saiHits.at[ip] = append(keep, now)
++	return len(keep) >= 300
++}
++
++// Passwords are only accepted over HTTPS, ended by the reverse proxy on this host.
++func saiSecure(c *gin.Context) bool {
++	if os.Getenv("SAI_ALLOW_HTTP") == "1" || c.Request.TLS != nil {
++		return true
++	}
++	ip := net.ParseIP(c.RemoteIP())
++	return ip != nil && ip.IsLoopback() && c.GetHeader("X-Forwarded-Proto") == "https"
++}
++
++type saiForm struct {
++	Id              string `json:"id"`
++	Uuid            string `json:"uuid"`
++	Password        string `json:"password"`
++	Otp             string `json:"otp"`
++	CustomerChanged bool   `json:"customer_changed"`
++	Hostname        string `json:"hostname"`
++	Os              string `json:"os"`
++	Brand           string `json:"brand"`
++	DeviceSecret    string `json:"device_secret"`
++}
++
++func saiCut(s string, n int) string {
++	if len(s) > n {
++		return strings.ToValidUTF8(s[:n], "")
++	}
++	return s
++}
++
++func saiHash(s string) string {
++	h := sha256.Sum256([]byte(s))
++	return hex.EncodeToString(h[:])
++}
++
++// saiBind checks transport and rate, then parses the body. auth runs on the parsed form.
++func saiBind(c *gin.Context) *saiForm {
++	fail := func(code int, msg string) *saiForm {
++		c.JSON(code, gin.H{"ok": false, "error": msg})
++		return nil
++	}
++	if saiLimited(c.ClientIP()) {
++		return fail(http.StatusTooManyRequests, "too many requests")
++	}
++	if !saiSecure(c) {
++		return fail(http.StatusForbidden, "https required")
++	}
++	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
++	f := &saiForm{}
++	if err := c.ShouldBindJSON(f); err != nil {
++		return fail(http.StatusBadRequest, "bad request")
++	}
++	if f.Id == "" || len(f.Id) > 64 || strings.ContainsAny(f.Id, " \t\r\n") || len(f.Password) > 128 || len(f.Otp) > 64 {
++		return fail(http.StatusBadRequest, "bad request")
++	}
++	return f
++}
++
++// Enroll stores the permanent password the installer set.
++func (s *Sai) Enroll(c *gin.Context) {
++	token, err := service.SaiEnrollToken()
++	if err != nil || subtle.ConstantTimeCompare([]byte(c.GetHeader("X-Enroll-Token")), []byte(token)) != 1 {
++		c.JSON(http.StatusUnauthorized, gin.H{"ok": false, "error": "bad token"})
++		return
++	}
++	f := saiBind(c)
++	if f == nil {
++		return
++	}
++	if f.Password == "" {
++		c.JSON(http.StatusBadRequest, gin.H{"ok": false, "error": "password required"})
++		return
++	}
++	d := service.SaiDeviceOf(f.Id)
++	enc, err := service.SaiEncrypt(f.Password, "password:"+f.Id)
++	if err != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"ok": false})
++		return
++	}
++	// A reinstall replaces the record, so the uuid may legitimately change here.
++	d.PwEnc, d.PwAt, d.CustomerChangedAt, d.HiddenAt = enc, time.Now().Unix(), 0, 0
++	d.Host, d.Os, d.Brand = saiCut(f.Hostname, 200), saiCut(f.Os, 60), saiCut(f.Brand, 60)
++	if f.Uuid != "" {
++		d.Uuid = saiCut(f.Uuid, 128)
++	}
++	d.SecretHash, d.OtpEnc, d.OtpAt = "", "", 0
++	if len(f.DeviceSecret) >= 32 && len(f.DeviceSecret) <= 128 {
++		d.SecretHash = saiHash(f.DeviceSecret)
++	}
++	if err := service.DB.Save(d).Error; err != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"ok": false})
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{"ok": true})
++}
++
++// Report receives the one-time password, or the news that the user took over the password.
++func (s *Sai) Report(c *gin.Context) {
++	f := saiBind(c)
++	if f == nil {
++		return
++	}
++	d := service.SaiDeviceOf(f.Id)
++	secret := c.GetHeader("X-Device-Secret")
++	if d.SecretHash == "" || secret == "" || subtle.ConstantTimeCompare([]byte(saiHash(secret)), []byte(d.SecretHash)) != 1 {
++		c.JSON(http.StatusUnauthorized, gin.H{"ok": false, "error": "bad secret"})
++		return
++	}
++	switch {
++	case f.CustomerChanged:
++		// The stored passwords are dropped, not just hidden.
++		d.PwEnc, d.OtpEnc, d.PwAt, d.OtpAt, d.CustomerChangedAt = "", "", 0, 0, time.Now().Unix()
++	case d.CustomerChangedAt > 0:
++		c.JSON(http.StatusOK, gin.H{"ok": true})
++		return
++	case f.Otp != "":
++		enc, err := service.SaiEncrypt(f.Otp, "otp:"+f.Id)
++		if err != nil {
++			c.JSON(http.StatusInternalServerError, gin.H{"ok": false})
++			return
++		}
++		d.OtpEnc, d.OtpAt = enc, time.Now().Unix()
++	}
++	if err := service.DB.Save(d).Error; err != nil {
++		c.JSON(http.StatusInternalServerError, gin.H{"ok": false})
++		return
++	}
++	c.JSON(http.StatusOK, gin.H{"ok": true})
++}
+diff --git a/http/request/admin/login.go b/http/request/admin/login.go
+index e7d84d2..fba61b7 100644
+--- a/http/request/admin/login.go
++++ b/http/request/admin/login.go
+@@ -4,6 +4,7 @@ type Login struct {
+ 	Username  string `json:"username" validate:"required" label:"用户名"`
+ 	Password  string `json:"password,omitempty" validate:"required" label:"密码"`
+ 	Platform  string `json:"platform" label:"平台"`
++	Totp      string `json:"totp,omitempty"`
+ 	Captcha   string `json:"captcha,omitempty" label:"验证码"`
+ 	CaptchaId string `json:"captcha_id,omitempty"`
+ }
+diff --git a/http/router/admin.go b/http/router/admin.go
+index 2cd01de..516235f 100644
+--- a/http/router/admin.go
++++ b/http/router/admin.go
+@@ -49,11 +49,32 @@ func Init(g *gin.Engine) {
+ 	MyBind(adg)
+ 
+ 	RustdeskCmdBind(adg)
++	SaiBind(adg)
+ 	DeviceGroupBind(adg)
+ 	//访问静态文件
+ 	//g.StaticFS("/upload", http.Dir(global.Config.Gin.ResourcesPath+"/upload"))
+ }
+ 
++func SaiBind(adg *gin.RouterGroup) {
++	cont := &admin.Sai{}
++	self := adg.Group("/sai/totp")
++	self.GET("/status", cont.TotpStatus)
++	self.POST("/setup", cont.TotpSetup)
++	self.POST("/enable", cont.TotpEnable)
++	self.POST("/disable", cont.TotpDisable)
++	rg := adg.Group("/sai")
++	rg.Use(middleware.AdminPrivilege())
++	rg.GET("/devices", cont.Devices)
++	rg.POST("/devices/save", cont.Save)
++	rg.POST("/devices/delete", cont.Delete)
++	rg.POST("/devices/block", cont.Block)
++	rg.POST("/devices/reveal", cont.Reveal)
++	rg.GET("/passwordViews", cont.PasswordViews)
++	rg.GET("/enrollToken", cont.EnrollToken)
++	rg.GET("/totpUsers", cont.TotpUsers)
++	rg.POST("/totpReset", cont.TotpReset)
++}
++
+ func RustdeskCmdBind(adg *gin.RouterGroup) {
+ 	cont := &admin.Rustdesk{}
+ 	rg := adg.Group("/rustdesk")
+diff --git a/http/router/api.go b/http/router/api.go
+index 52c7773..39523d3 100644
+--- a/http/router/api.go
++++ b/http/router/api.go
+@@ -23,6 +23,12 @@ func ApiInit(g *gin.Engine) {
+ 
+ 	frg := g.Group("/api")
+ 
++	{
++		sc := &api.Sai{}
++		frg.POST("/sai/enroll", sc.Enroll)
++		frg.POST("/sai/report", sc.Report)
++	}
++
+ 	{
+ 		i := &api.Index{}
+ 		frg.GET("/", i.Index)
+diff --git a/model/sai.go b/model/sai.go
+new file mode 100644
+index 0000000..a3aea89
+--- /dev/null
++++ b/model/sai.go
+@@ -0,0 +1,43 @@
++package model
++
++// SaiDevice holds SAiDesk data about a device that rustdesk-api does not keep.
++type SaiDevice struct {
++	IdModel
++	PeerId string `json:"peer_id" gorm:"size:64;not null;uniqueIndex"`
++	Brand  string `json:"brand" gorm:"size:64;default:'';not null;"`
++	Host   string `json:"host" gorm:"size:255;default:'';not null;"`
++	Os     string `json:"os" gorm:"size:64;default:'';not null;"`
++	Uuid   string `json:"-" gorm:"size:128;default:'';not null;"`
++	// SecretHash authenticates later reports from this one device.
++	SecretHash string `json:"-" gorm:"size:64;default:'';not null;"`
++	// Passwords are AES-GCM encrypted and never serialised.
++	PwEnc             string `json:"-" gorm:"type:text"`
++	PwAt              int64  `json:"pw_at" gorm:"default:0;not null;"`
++	OtpEnc            string `json:"-" gorm:"type:text"`
++	OtpAt             int64  `json:"otp_at" gorm:"default:0;not null;"`
++	CustomerChangedAt int64  `json:"customer_changed_at" gorm:"default:0;not null;"`
++	HiddenAt          int64  `json:"-" gorm:"default:0;not null;"`
++	TimeModel
++}
++
++// SaiTotp is the two-factor setting of one console user.
++type SaiTotp struct {
++	IdModel
++	UserId    uint   `json:"user_id" gorm:"not null;uniqueIndex"`
++	SecretEnc string `json:"-" gorm:"type:text"`
++	Enabled   bool   `json:"enabled" gorm:"default:0;not null;"`
++	Recovery  string `json:"-" gorm:"type:text"`
++	LastStep  int64  `json:"-" gorm:"default:0;not null;"`
++	TimeModel
++}
++
++// SaiPwView records every time somebody reveals a device password.
++type SaiPwView struct {
++	IdModel
++	UserId   uint   `json:"user_id" gorm:"not null;index"`
++	Username string `json:"username" gorm:"size:64;default:'';not null;"`
++	PeerId   string `json:"peer_id" gorm:"size:64;not null;index"`
++	Kind     string `json:"kind" gorm:"size:16;not null;"`
++	Ip       string `json:"ip" gorm:"size:64;default:'';not null;"`
++	TimeModel
++}
+diff --git a/model/user.go b/model/user.go
+index e542ca5..79ee503 100644
+--- a/model/user.go
++++ b/model/user.go
+@@ -30,6 +30,6 @@ type UserList struct {
+ }
+ 
+ var UserRouteNames = []string{
+-	"MyTagList", "MyAddressBookList", "MyInfo", "MyAddressBookCollection", "MyPeer", "MyShareRecordList", "MyLoginLog",
++	"MyTagList", "MyAddressBookList", "MyInfo", "MyAddressBookCollection", "MyPeer", "MyShareRecordList", "MyLoginLog", "MySecurity",
+ }
+ var AdminRouteNames = []string{"*"}
+diff --git a/service/saiCrypto.go b/service/saiCrypto.go
+new file mode 100644
+index 0000000..0e35222
+--- /dev/null
++++ b/service/saiCrypto.go
+@@ -0,0 +1,93 @@
++package service
++
++import (
++	"crypto/aes"
++	"crypto/cipher"
++	"crypto/rand"
++	"encoding/base64"
++	"encoding/hex"
++	"errors"
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++)
++
++func saiDataDir() string {
++	if d := os.Getenv("SAI_DATA_DIR"); d != "" {
++		return d
++	}
++	return "data"
++}
++
++var saiSecretLock sync.Mutex
++
++// saiSecret reads a random secret from the data directory, creating it on first use.
++func saiSecret(name string, size int) (string, error) {
++	saiSecretLock.Lock()
++	defer saiSecretLock.Unlock()
++	p := filepath.Join(saiDataDir(), name)
++	if b, err := os.ReadFile(p); err == nil {
++		if s := strings.TrimSpace(string(b)); s != "" {
++			return s, nil
++		}
++	} else if !os.IsNotExist(err) {
++		return "", err
++	}
++	buf := make([]byte, size)
++	if _, err := rand.Read(buf); err != nil {
++		return "", err
++	}
++	s := hex.EncodeToString(buf)
++	if err := os.MkdirAll(saiDataDir(), 0o700); err != nil {
++		return "", err
++	}
++	return s, os.WriteFile(p, []byte(s+"\n"), 0o600)
++}
++
++func saiAead() (cipher.AEAD, error) {
++	s, err := saiSecret("sai.key", 32)
++	if err != nil {
++		return nil, err
++	}
++	key, err := hex.DecodeString(s)
++	if err != nil {
++		return nil, err
++	}
++	block, err := aes.NewCipher(key)
++	if err != nil {
++		return nil, err
++	}
++	return cipher.NewGCM(block)
++}
++
++// SaiEncrypt seals plain, binding it to ctx so a value cannot be moved between rows.
++func SaiEncrypt(plain, ctx string) (string, error) {
++	a, err := saiAead()
++	if err != nil {
++		return "", err
++	}
++	nonce := make([]byte, a.NonceSize())
++	if _, err := rand.Read(nonce); err != nil {
++		return "", err
++	}
++	return base64.StdEncoding.EncodeToString(a.Seal(nonce, nonce, []byte(plain), []byte(ctx))), nil
++}
++
++func SaiDecrypt(enc, ctx string) (string, error) {
++	a, err := saiAead()
++	if err != nil {
++		return "", err
++	}
++	raw, err := base64.StdEncoding.DecodeString(enc)
++	if err != nil || len(raw) < a.NonceSize() {
++		return "", errors.New("bad ciphertext")
++	}
++	out, err := a.Open(nil, raw[:a.NonceSize()], raw[a.NonceSize():], []byte(ctx))
++	return string(out), err
++}
++
++// SaiEnrollToken is the write-only token the client installer uses.
++func SaiEnrollToken() (string, error) {
++	return saiSecret("enroll.token", 24)
++}
+diff --git a/service/saiDevice.go b/service/saiDevice.go
+new file mode 100644
+index 0000000..b814be4
+--- /dev/null
++++ b/service/saiDevice.go
+@@ -0,0 +1,157 @@
++package service
++
++import (
++	"sort"
++	"strings"
++	"time"
++
++	"github.com/lejianwen/rustdesk-api/v2/model"
++)
++
++// SaiRow is one device in the console: the union of hbbs, the client API and SAiDesk data.
++type SaiRow struct {
++	Id                string `json:"id"`
++	RowId             uint   `json:"row_id"`
++	Hostname          string `json:"hostname"`
++	Alias             string `json:"alias"`
++	Username          string `json:"username"`
++	Os                string `json:"os"`
++	Version           string `json:"version"`
++	Brand             string `json:"brand"`
++	Ip                string `json:"ip"`
++	GroupId           uint   `json:"group_id"`
++	RegisteredAt      int64  `json:"registered_at"`
++	LastOnline        int64  `json:"last_online"`
++	LastConnected     int64  `json:"last_connected"`
++	Online            bool   `json:"online"`
++	Blocked           bool   `json:"blocked"`
++	HasPassword       bool   `json:"has_password"`
++	HasOtp            bool   `json:"has_otp"`
++	PwAt              int64  `json:"pw_at"`
++	OtpAt             int64  `json:"otp_at"`
++	CustomerChangedAt int64  `json:"customer_changed_at"`
++}
++
++// SaiDevices returns every known device and whether live status came from hbbs.
++func SaiDevices(blocked map[string]bool) ([]*SaiRow, bool) {
++	rows := map[string]*SaiRow{}
++	get := func(id string) *SaiRow {
++		r := rows[id]
++		if r == nil {
++			r = &SaiRow{Id: id}
++			rows[id] = r
++		}
++		return r
++	}
++
++	if hb, err := SaiHbbsPeers(); err == nil {
++		for _, p := range hb {
++			r := get(p.Id)
++			r.Ip = p.Ip()
++			if t, err := time.Parse("2006-01-02 15:04:05", p.CreatedAt); err == nil {
++				r.RegisteredAt = t.Unix()
++			}
++		}
++	} else {
++		Logger.Warn("cannot read hbbs database: ", err)
++	}
++
++	peers := []*model.Peer{}
++	DB.Find(&peers)
++	for _, p := range peers {
++		if p.Id == "" {
++			continue
++		}
++		r := get(p.Id)
++		r.RowId, r.Hostname, r.Alias, r.Username = p.RowId, p.Hostname, p.Alias, p.Username
++		r.Os, r.Version, r.GroupId, r.LastOnline = p.Os, p.Version, p.GroupId, p.LastOnlineTime
++		if p.LastOnlineIp != "" {
++			r.Ip = p.LastOnlineIp
++		}
++		if r.RegisteredAt == 0 {
++			r.RegisteredAt = time.Time(p.CreatedAt).Unix()
++		}
++	}
++
++	sai := []*model.SaiDevice{}
++	DB.Find(&sai)
++	hidden := map[string]int64{}
++	for _, d := range sai {
++		if d.HiddenAt > 0 {
++			hidden[d.PeerId] = d.HiddenAt
++			continue
++		}
++		r := get(d.PeerId)
++		r.Brand, r.PwAt, r.OtpAt, r.CustomerChangedAt = d.Brand, d.PwAt, d.OtpAt, d.CustomerChangedAt
++		r.HasPassword, r.HasOtp = d.PwEnc != "", d.OtpEnc != ""
++		if r.Hostname == "" {
++			r.Hostname = d.Host
++		}
++		if r.Os == "" {
++			r.Os = d.Os
++		}
++	}
++
++	last := []struct {
++		PeerId string
++		At     string
++	}{}
++	DB.Model(&model.AuditConn{}).Select("peer_id, CAST(max(created_at) AS TEXT) AS at").Group("peer_id").Scan(&last)
++	for _, l := range last {
++		if r := rows[l.PeerId]; r != nil && len(l.At) >= 19 {
++			if t, err := time.ParseInLocation("2006-01-02 15:04:05", strings.Replace(l.At[:19], "T", " ", 1), time.Local); err == nil {
++				r.LastConnected = t.Unix()
++			}
++		}
++	}
++
++	ids := make([]string, 0, len(rows))
++	for id := range rows {
++		ids = append(ids, id)
++	}
++	sort.Strings(ids)
++	online, err := SaiOnline(ids)
++	live := err == nil
++	if !live {
++		Logger.Warn("cannot query hbbs online state: ", err)
++	}
++
++	now := time.Now().Unix()
++	out := make([]*SaiRow, 0, len(rows))
++	for _, id := range ids {
++		r := rows[id]
++		r.Online = online[id] || (!live && now-r.LastOnline < 60)
++		if r.Online {
++			r.LastOnline = now
++		}
++		r.Blocked = blocked[id]
++		if h, ok := hidden[id]; ok {
++			// A removed device comes back when it is seen again.
++			if !r.Online && r.LastOnline <= h {
++				continue
++			}
++			DB.Model(&model.SaiDevice{}).Where("peer_id = ?", id).Update("hidden_at", 0)
++		}
++		out = append(out, r)
++	}
++	return out, live
++}
++
++// SaiDeviceOf loads or prepares the SAiDesk row of a device.
++func SaiDeviceOf(id string) *model.SaiDevice {
++	d := &model.SaiDevice{}
++	DB.Where("peer_id = ?", id).Limit(1).Find(d)
++	d.PeerId = id
++	return d
++}
++
++// SaiRemove deletes a device from the console. hbbs's own database is left alone.
++func SaiRemove(id string) error {
++	if err := DB.Where("id = ?", id).Delete(&model.Peer{}).Error; err != nil {
++		return err
++	}
++	d := SaiDeviceOf(id)
++	d.PwEnc, d.OtpEnc, d.PwAt, d.OtpAt, d.CustomerChangedAt = "", "", 0, 0, 0
++	d.HiddenAt = time.Now().Unix()
++	return DB.Save(d).Error
++}
+diff --git a/service/saiHbbs.go b/service/saiHbbs.go
+new file mode 100644
+index 0000000..dcdb6bc
+--- /dev/null
++++ b/service/saiHbbs.go
+@@ -0,0 +1,196 @@
++package service
++
++import (
++	"encoding/json"
++	"errors"
++	"io"
++	"net"
++	"os"
++	"strings"
++	"time"
++
++	"gorm.io/driver/sqlite"
++	"gorm.io/gorm"
++	"gorm.io/gorm/logger"
++)
++
++// SaiHbbsPeer is a row of the hbbs database: every device that ever registered.
++type SaiHbbsPeer struct {
++	Id        string
++	CreatedAt string
++	Info      string
++}
++
++func (p SaiHbbsPeer) Ip() string {
++	v := struct {
++		Ip string `json:"ip"`
++	}{}
++	_ = json.Unmarshal([]byte(p.Info), &v)
++	return strings.TrimPrefix(v.Ip, "::ffff:")
++}
++
++func saiHbbsDbPath() string {
++	if p := os.Getenv("SAI_HBBS_DB"); p != "" {
++		return p
++	}
++	return "/var/lib/rustdesk-server/db_v2.sqlite3"
++}
++
++// SaiHbbsPeers reads hbbs's database read-only.
++func SaiHbbsPeers() ([]SaiHbbsPeer, error) {
++	p := saiHbbsDbPath()
++	if _, err := os.Stat(p); err != nil {
++		return nil, err
++	}
++	db, err := gorm.Open(sqlite.Open("file:"+p+"?mode=ro&_busy_timeout=2000"), &gorm.Config{Logger: logger.Discard})
++	if err != nil {
++		return nil, err
++	}
++	sq, err := db.DB()
++	if err != nil {
++		return nil, err
++	}
++	defer sq.Close()
++	rows := []SaiHbbsPeer{}
++	err = db.Raw("SELECT id, CAST(created_at AS TEXT) AS created_at, info FROM peer").Scan(&rows).Error
++	return rows, err
++}
++
++// hbbs treats loopback connections as admin commands, so online queries need another address.
++func saiHbbsAddr() string {
++	if a := os.Getenv("SAI_HBBS_ADDR"); a != "" {
++		return a
++	}
++	addrs, _ := net.InterfaceAddrs()
++	for _, a := range addrs {
++		if n, ok := a.(*net.IPNet); ok && !n.IP.IsLoopback() && n.IP.To4() != nil {
++			return net.JoinHostPort(n.IP.String(), "21115")
++		}
++	}
++	return ""
++}
++
++func saiVarint(b []byte, n uint64) []byte {
++	for n >= 0x80 {
++		b = append(b, byte(n)|0x80)
++		n >>= 7
++	}
++	return append(b, byte(n))
++}
++
++func saiField(b []byte, num int, data []byte) []byte {
++	b = saiVarint(b, uint64(num<<3|2))
++	b = saiVarint(b, uint64(len(data)))
++	return append(b, data...)
++}
++
++func saiReadField(b []byte) (num int, data, rest []byte, ok bool) {
++	uv := func() (uint64, bool) {
++		var v uint64
++		for s := 0; s < 64 && len(b) > 0; s += 7 {
++			c := b[0]
++			b = b[1:]
++			v |= uint64(c&0x7f) << s
++			if c < 0x80 {
++				return v, true
++			}
++		}
++		return 0, false
++	}
++	tag, ok1 := uv()
++	if !ok1 || tag&7 != 2 {
++		return
++	}
++	n, ok2 := uv()
++	if !ok2 || n > uint64(len(b)) {
++		return
++	}
++	return int(tag >> 3), b[:n], b[n:], true
++}
++
++// SaiOnline asks hbbs which of the ids are online right now.
++func SaiOnline(ids []string) (map[string]bool, error) {
++	res := map[string]bool{}
++	addr := saiHbbsAddr()
++	if addr == "" {
++		return nil, errors.New("no hbbs address")
++	}
++	for start := 0; start < len(ids); start += 200 {
++		end := start + 200
++		if end > len(ids) {
++			end = len(ids)
++		}
++		chunk := ids[start:end]
++		req := saiField(nil, 1, []byte("saidesk-console"))
++		for _, id := range chunk {
++			req = saiField(req, 2, []byte(id))
++		}
++		states, err := saiOnlineQuery(addr, saiField(nil, 23, req))
++		if err != nil {
++			return nil, err
++		}
++		for i, id := range chunk {
++			if i/8 < len(states) && states[i/8]&(0x80>>(i%8)) != 0 {
++				res[id] = true
++			}
++		}
++	}
++	return res, nil
++}
++
++func saiOnlineQuery(addr string, msg []byte) ([]byte, error) {
++	conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
++	if err != nil {
++		return nil, err
++	}
++	defer conn.Close()
++	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
++	// hbb_common framing: length << 2, low bits = header size - 1.
++	n := len(msg)
++	var head []byte
++	switch {
++	case n <= 0x3f:
++		head = []byte{byte(n << 2)}
++	case n <= 0x3fff:
++		v := n<<2 | 1
++		head = []byte{byte(v), byte(v >> 8)}
++	default:
++		v := n<<2 | 2
++		head = []byte{byte(v), byte(v >> 8), byte(v >> 16)}
++	}
++	if _, err := conn.Write(append(head, msg...)); err != nil {
++		return nil, err
++	}
++	first := make([]byte, 1)
++	if _, err := io.ReadFull(conn, first); err != nil {
++		return nil, err
++	}
++	more := make([]byte, int(first[0]&3))
++	if _, err := io.ReadFull(conn, more); err != nil {
++		return nil, err
++	}
++	l := int(first[0])
++	for i, c := range more {
++		l |= int(c) << (8 * (i + 1))
++	}
++	l >>= 2
++	if l > 1<<20 {
++		return nil, errors.New("reply too large")
++	}
++	body := make([]byte, l)
++	if _, err := io.ReadFull(conn, body); err != nil {
++		return nil, err
++	}
++	num, resp, _, ok := saiReadField(body)
++	if !ok || num != 24 {
++		return nil, errors.New("unexpected reply")
++	}
++	if len(resp) == 0 {
++		return []byte{}, nil
++	}
++	_, states, _, ok := saiReadField(resp)
++	if !ok {
++		return nil, errors.New("unexpected reply")
++	}
++	return states, nil
++}
+diff --git a/service/saiTotp.go b/service/saiTotp.go
+new file mode 100644
+index 0000000..23eec57
+--- /dev/null
++++ b/service/saiTotp.go
+@@ -0,0 +1,129 @@
++package service
++
++import (
++	"crypto/hmac"
++	"crypto/rand"
++	"crypto/sha1"
++	"crypto/sha256"
++	"crypto/subtle"
++	"encoding/base32"
++	"encoding/binary"
++	"encoding/hex"
++	"fmt"
++	"net/url"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/lejianwen/rustdesk-api/v2/model"
++)
++
++const saiTotpPeriod = 30
++
++var saiB32 = base32.StdEncoding.WithPadding(base32.NoPadding)
++var saiTotpLock sync.Mutex
++
++func saiTotpCode(secret []byte, step int64) string {
++	var msg [8]byte
++	binary.BigEndian.PutUint64(msg[:], uint64(step))
++	m := hmac.New(sha1.New, secret)
++	m.Write(msg[:])
++	sum := m.Sum(nil)
++	off := sum[len(sum)-1] & 0x0f
++	v := binary.BigEndian.Uint32(sum[off:off+4]) & 0x7fffffff
++	return fmt.Sprintf("%06d", v%1000000)
++}
++
++func SaiTotpOf(userId uint) *model.SaiTotp {
++	t := &model.SaiTotp{}
++	DB.Where("user_id = ?", userId).Limit(1).Find(t)
++	return t
++}
++
++func saiRecoveryHash(code string) string {
++	h := sha256.Sum256([]byte(strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code), "-", ""))))
++	return hex.EncodeToString(h[:])
++}
++
++// SaiTotpVerify accepts a current 6 digit code (once) or an unused recovery code.
++func SaiTotpVerify(userId uint, code string) bool {
++	saiTotpLock.Lock()
++	defer saiTotpLock.Unlock()
++	t := SaiTotpOf(userId)
++	if t.Id == 0 {
++		return false
++	}
++	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
++	if code == "" {
++		return false
++	}
++	plain, err := SaiDecrypt(t.SecretEnc, fmt.Sprintf("totp:%d", userId))
++	if err != nil {
++		return false
++	}
++	secret, err := saiB32.DecodeString(plain)
++	if err != nil {
++		return false
++	}
++	now := time.Now().Unix() / saiTotpPeriod
++	for step := now - 1; step <= now+1; step++ {
++		if step > t.LastStep && subtle.ConstantTimeCompare([]byte(saiTotpCode(secret, step)), []byte(code)) == 1 {
++			DB.Model(t).Update("last_step", step)
++			return true
++		}
++	}
++	if t.Enabled && t.Recovery != "" {
++		h := saiRecoveryHash(code)
++		list := strings.Split(t.Recovery, ",")
++		for i, x := range list {
++			if x == h {
++				list = append(list[:i], list[i+1:]...)
++				DB.Model(t).Update("recovery", strings.Join(list, ","))
++				return true
++			}
++		}
++	}
++	return false
++}
++
++// SaiTotpSetup stores a new, not yet enabled secret and returns it with its otpauth URL.
++func SaiTotpSetup(userId uint, username string) (string, string, error) {
++	raw := make([]byte, 20)
++	if _, err := rand.Read(raw); err != nil {
++		return "", "", err
++	}
++	secret := saiB32.EncodeToString(raw)
++	enc, err := SaiEncrypt(secret, fmt.Sprintf("totp:%d", userId))
++	if err != nil {
++		return "", "", err
++	}
++	t := SaiTotpOf(userId)
++	t.UserId, t.SecretEnc, t.Enabled, t.Recovery, t.LastStep = userId, enc, false, "", 0
++	if err := DB.Save(t).Error; err != nil {
++		return "", "", err
++	}
++	label := url.PathEscape("SAiDesk-Remote Support:" + username)
++	uri := "otpauth://totp/" + label + "?secret=" + secret + "&issuer=" + url.PathEscape("SAiDesk-Remote Support")
++	return secret, uri, nil
++}
++
++// SaiTotpEnable turns two-factor on and returns ten one-use recovery codes.
++func SaiTotpEnable(userId uint) ([]string, error) {
++	codes, hashes := []string{}, []string{}
++	for i := 0; i < 10; i++ {
++		b := make([]byte, 5)
++		if _, err := rand.Read(b); err != nil {
++			return nil, err
++		}
++		s := saiB32.EncodeToString(b)
++		codes = append(codes, s[:4]+"-"+s[4:])
++		hashes = append(hashes, saiRecoveryHash(s))
++	}
++	err := DB.Model(&model.SaiTotp{}).Where("user_id = ?", userId).
++		Updates(map[string]interface{}{"enabled": true, "recovery": strings.Join(hashes, ",")}).Error
++	return codes, err
++}
++
++func SaiTotpDisable(userId uint) error {
++	return DB.Where("user_id = ?", userId).Delete(&model.SaiTotp{}).Error
++}

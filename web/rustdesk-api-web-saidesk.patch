@@ -17,6 +17,18 @@ index 9fe6c1d..9994643 100644
    </head>
    <body>
      <div id="app"></div>
+diff --git a/package.json b/package.json
+index cd861dd..64a5460 100644
+--- a/package.json
++++ b/package.json
+@@ -16,6 +16,7 @@
+     "normalize.css": "^8.0.1",
+     "nprogress": "^0.2.0",
+     "pinia": "2.2.8",
++    "qrcode": "^1.5.4",
+     "vue": "3.5.13",
+     "vue-router": "^4.0.12"
+   },
 diff --git a/public/favicon.ico b/public/favicon.ico
 index df8bdaccbd9df0c34ca00bb736ba2361f94e1705..dad05ea2ef5c56ff10cdd3323e5a2d16c59b4cfd 100644
 GIT binary patch
@@ -1099,6 +1111,30 @@ index 0000000..ebf206e
 +  const res = await sendCmd({ cmd: 'idb', option: `${String(id).trim()} -`, target: TARGET })
 +  return (res?.data || '').trim() === 'OK'
 +}
+diff --git a/src/api/sai.js b/src/api/sai.js
+new file mode 100644
+index 0000000..35f7a2d
+--- /dev/null
++++ b/src/api/sai.js
+@@ -0,0 +1,18 @@
++import request from '@/utils/request'
++
++const get = (url, params) => request({ url, params })
++const post = (url, data) => request({ url, method: 'post', data })
++
++export const devices = (params) => get('/sai/devices', params)
++export const saveDevices = (items) => post('/sai/devices/save', { items })
++export const deleteDevices = (ids) => post('/sai/devices/delete', { ids })
++export const blockDevices = (ids, block) => post('/sai/devices/block', { ids, block })
++export const revealPassword = (id, kind) => post('/sai/devices/reveal', { id, kind })
++export const passwordViews = () => get('/sai/passwordViews')
++export const enrollToken = () => get('/sai/enrollToken')
++export const totpStatus = () => get('/sai/totp/status')
++export const totpSetup = () => post('/sai/totp/setup')
++export const totpEnable = (code) => post('/sai/totp/enable', { code })
++export const totpDisable = (password, code) => post('/sai/totp/disable', { password, code })
++export const totpUsers = () => get('/sai/totpUsers')
++export const totpReset = (userId) => post('/sai/totpReset', { user_id: userId })
 diff --git a/src/assets/saidesk-icon.png b/src/assets/saidesk-icon.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..e9f92564bc833e710985452035b4463daedb966d
@@ -3251,7 +3287,7 @@ index d5ab9d4..821c3e8 100644
  
  .app-container {
 diff --git a/src/router/index.js b/src/router/index.js
-index 7a18b97..9b543d1 100644
+index 7a18b97..56d40ac 100644
 --- a/src/router/index.js
 +++ b/src/router/index.js
 @@ -32,6 +32,21 @@ const constantRoutes = [
@@ -3276,19 +3312,34 @@ index 7a18b97..9b543d1 100644
    // {
    //   path: '/',
    //   name: 'Index',
-@@ -112,6 +127,12 @@ export const asyncRoutes = [
-         meta: { title: 'PeerManage', icon: 'Monitor' /*keepAlive: true*/ },
-         component: () => import('@/views/peer/index.vue'),
+@@ -91,6 +106,12 @@ export const asyncRoutes = [
+         meta: { title: 'ShareRecord', icon: 'Share' /*keepAlive: true*/ },
+         component: () => import('@/views/my/share_record/index.vue'),
        },
++      {
++        path: 'security',
++        name: 'MySecurity',
++        meta: { title: 'Security', icon: 'Lock' },
++        component: () => import('@/views/sai/security.vue'),
++      },
+       {
+         path: 'loginLog',
+         name: 'MyLoginLog',
+@@ -110,7 +131,13 @@ export const asyncRoutes = [
+         path: 'peer',
+         name: 'Peer',
+         meta: { title: 'PeerManage', icon: 'Monitor' /*keepAlive: true*/ },
+-        component: () => import('@/views/peer/index.vue'),
++        component: () => import('@/views/sai/devices.vue'),
++      },
 +      {
 +        path: 'blocked',
 +        name: 'BlockedIds',
 +        meta: { title: 'BlockedIds', icon: 'CircleClose' },
 +        component: () => import('@/views/blocklist/index.vue'),
-+      },
+       },
        {
          path: 'group',
-         name: 'UserGroup',
 diff --git a/src/store/app.js b/src/store/app.js
 index 46caaf3..51b32f0 100644
 --- a/src/store/app.js
@@ -3518,7 +3569,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..1ad4c35 100644
+index 386bb16..9b702e4 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,7 +192,7 @@
@@ -3548,7 +3599,7 @@ index 386bb16..1ad4c35 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
-@@ -531,5 +531,110 @@
+@@ -531,5 +531,209 @@
    },
    "Remark": {
      "One": "Remark"
@@ -3657,16 +3708,115 @@ index 386bb16..1ad4c35 100644
 +  },
 +  "Logs": {
 +    "One": "Logs"
++  },
++  "Security": {
++    "One": "Security"
++  },
++  "TwoFactor": {
++    "One": "Two-factor login (2FA)"
++  },
++  "TotpTips": {
++    "One": "Use a 6-digit code from Google or Microsoft Authenticator when you sign in"
++  },
++  "Enabled": {
++    "One": "Enabled"
++  },
++  "Disabled": {
++    "One": "Disabled"
++  },
++  "EnableTotp": {
++    "One": "Turn on 2FA"
++  },
++  "DisableTotp": {
++    "One": "Turn off 2FA"
++  },
++  "TotpScan": {
++    "One": "Scan the QR code in your authenticator app (or type the key below), then enter the 6-digit code"
++  },
++  "TotpCode": {
++    "One": "6-digit code"
++  },
++  "TotpWrong": {
++    "One": "Wrong code"
++  },
++  "RecoveryTips": {
++    "One": "Keep these recovery codes. Each works once if you lose your phone. They are shown only now."
++  },
++  "TotpUsers": {
++    "One": "Users with 2FA"
++  },
++  "ResetTotp": {
++    "One": "Reset 2FA"
++  },
++  "EnrollToken": {
++    "One": "Installer token"
++  },
++  "EnrollTokenTips": {
++    "One": "Put it in enroll.token beside the installer helper. Do not publish it."
++  },
++  "PasswordViewLog": {
++    "One": "Device password views"
++  },
++  "InstallPassword": {
++    "One": "Install password"
++  },
++  "OneTimePassword": {
++    "One": "One-time password"
++  },
++  "CustomerChanged": {
++    "One": "Changed by the customer"
++  },
++  "Show": {
++    "One": "Show"
++  },
++  "Hide": {
++    "One": "Hide"
++  },
++  "Copy": {
++    "One": "Copy"
++  },
++  "All": {
++    "One": "All"
++  },
++  "SearchAll": {
++    "One": "Search ID, name, user, IP"
++  },
++  "SortOnline": {
++    "One": "Last online first"
++  },
++  "SortRegistered": {
++    "One": "Newest registered first"
++  },
++  "SortConnected": {
++    "One": "Last connected first"
++  },
++  "RegisteredAt": {
++    "One": "Registered"
++  },
++  "LastConnected": {
++    "One": "Last remoted"
++  },
++  "NewestRegistered": {
++    "One": "Newest devices"
++  },
++  "AddLines": {
++    "One": "One device per line: ID, alias"
++  },
++  "DeleteDevicesConfirm": {
++    "One": "Remove {param} device(s) from the console? They reappear when seen online again. Use Block to stop them."
++  },
++  "NoLiveStatus": {
++    "One": "Cannot read live status from hbbs right now"
    }
 -}
 +}
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..4ea2335
+index 0000000..d48c6cb
 --- /dev/null
 +++ b/src/utils/i18n/th.json
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,725 @@
 +{
 +  "Login": {
 +    "One": "เข้าสู่ระบบ"
@@ -4291,6 +4441,105 @@ index 0000000..4ea2335
 +  },
 +  "Logs": {
 +    "One": "บันทึกการใช้งาน"
++  },
++  "Security": {
++    "One": "ความปลอดภัย"
++  },
++  "TwoFactor": {
++    "One": "ยืนยันตัวตน 2 ชั้น (2FA)"
++  },
++  "TotpTips": {
++    "One": "ใช้รหัส 6 หลักจากแอป Google Authenticator หรือ Microsoft Authenticator ตอนเข้าสู่ระบบ"
++  },
++  "Enabled": {
++    "One": "เปิดใช้งาน"
++  },
++  "Disabled": {
++    "One": "ปิดอยู่"
++  },
++  "EnableTotp": {
++    "One": "เปิดใช้ 2FA"
++  },
++  "DisableTotp": {
++    "One": "ปิด 2FA"
++  },
++  "TotpScan": {
++    "One": "สแกน QR ด้วยแอป Authenticator (หรือพิมพ์รหัสด้านล่าง) แล้วกรอกรหัส 6 หลักเพื่อยืนยัน"
++  },
++  "TotpCode": {
++    "One": "รหัส 6 หลัก"
++  },
++  "TotpWrong": {
++    "One": "รหัสไม่ถูกต้อง"
++  },
++  "RecoveryTips": {
++    "One": "จดรหัสสำรองเหล่านี้เก็บไว้ ใช้แทนรหัส 6 หลักได้รหัสละครั้งเมื่อมือถือหาย และจะแสดงครั้งเดียว"
++  },
++  "TotpUsers": {
++    "One": "ผู้ใช้ที่เปิด 2FA"
++  },
++  "ResetTotp": {
++    "One": "รีเซ็ต 2FA"
++  },
++  "EnrollToken": {
++    "One": "โทเคนสำหรับตัวติดตั้งโปรแกรม"
++  },
++  "EnrollTokenTips": {
++    "One": "ใส่ในไฟล์ enroll.token ข้างตัวช่วยติดตั้ง ห้ามเผยแพร่สาธารณะ"
++  },
++  "PasswordViewLog": {
++    "One": "ประวัติการดูรหัสผ่านเครื่อง"
++  },
++  "InstallPassword": {
++    "One": "รหัสตอนติดตั้ง"
++  },
++  "OneTimePassword": {
++    "One": "รหัสใช้ครั้งเดียว"
++  },
++  "CustomerChanged": {
++    "One": "ลูกค้าเปลี่ยนรหัสแล้ว"
++  },
++  "Show": {
++    "One": "แสดง"
++  },
++  "Hide": {
++    "One": "ซ่อน"
++  },
++  "Copy": {
++    "One": "คัดลอก"
++  },
++  "All": {
++    "One": "ทั้งหมด"
++  },
++  "SearchAll": {
++    "One": "ค้นหา ID, ชื่อเครื่อง, ผู้ใช้, IP"
++  },
++  "SortOnline": {
++    "One": "ออนไลน์ล่าสุดก่อน"
++  },
++  "SortRegistered": {
++    "One": "ลงทะเบียนล่าสุดก่อน"
++  },
++  "SortConnected": {
++    "One": "เชื่อมต่อล่าสุดก่อน"
++  },
++  "RegisteredAt": {
++    "One": "ลงทะเบียนเมื่อ"
++  },
++  "LastConnected": {
++    "One": "รีโมทล่าสุด"
++  },
++  "NewestRegistered": {
++    "One": "เครื่องที่ลงทะเบียนล่าสุด"
++  },
++  "AddLines": {
++    "One": "หนึ่งเครื่องต่อบรรทัด: ID, ชื่อเรียก"
++  },
++  "DeleteDevicesConfirm": {
++    "One": "ลบ {param} เครื่องออกจากหน้าจัดการ? ถ้าเครื่องออนไลน์อีกจะกลับมาแสดง (ใช้บล็อก ID ถ้าไม่ต้องการให้ใช้งาน)"
++  },
++  "NoLiveStatus": {
++    "One": "อ่านสถานะออนไลน์จาก hbbs ไม่ได้ในขณะนี้"
 +  }
 +}
 \ No newline at end of file
@@ -4315,6 +4564,33 @@ index d7d6198..1eea94f 100644
    a.click()
 -
  }
+diff --git a/src/utils/request.js b/src/utils/request.js
+index 01aa639..f107ecc 100644
+--- a/src/utils/request.js
++++ b/src/utils/request.js
+@@ -4,6 +4,7 @@ import { getToken, removeToken } from '@/utils/auth'
+ import { useUserStore } from '@/store/user'
+ import { pinia } from '@/store'
+ import { useAppStore } from '@/store/app'
++import { T } from '@/utils/i18n'
+ 
+ // create an axios instance
+ const service = axios.create({
+@@ -62,7 +63,14 @@ service.interceptors.response.use(
+     }
+ 
+     // if the custom code is not 20000, it is judged as an error.
++    if (res.code === 111) {
++      // two-factor code needed: the login page asks for it
++      return Promise.reject(res)
++    }
+     if (res.code !== 0) {
++      if (res.message === 'TotpWrong' || res.message === 'TotpRequired') {
++        res.message = T('TotpWrong')
++      }
+       ElMessage({
+         message: res.message || 'error',
+         type: 'error',
 diff --git a/src/utils/webclient.js b/src/utils/webclient.js
 index 5fe411e..a199da1 100644
 --- a/src/utils/webclient.js
@@ -4473,10 +4749,10 @@ index 0000000..800508b
 +</style>
 diff --git a/src/views/dashboard/index.vue b/src/views/dashboard/index.vue
 new file mode 100644
-index 0000000..57f6daf
+index 0000000..6f60bf5
 --- /dev/null
 +++ b/src/views/dashboard/index.vue
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,399 @@
 +<template>
 +  <div class="dashboard">
 +    <div class="page-head">
@@ -4559,6 +4835,27 @@ index 0000000..57f6daf
 +      </el-table>
 +    </el-card>
 +
++    <el-card shadow="never" class="section" style="margin-bottom:16px">
++      <template #header>
++        <div class="card-head">
++          <span>{{ T('NewestRegistered') }}</span>
++          <el-button link type="primary" @click="$router.push('/user/peer')">{{ T('ViewAll') }}</el-button>
++        </div>
++      </template>
++      <el-table :data="newest">
++        <el-table-column label="ID" min-width="140">
++          <template #default="{row}"><span class="status-dot" :class="{on: row.online}"></span><span class="mono strong">{{ row.id }}</span></template>
++        </el-table-column>
++        <el-table-column :label="T('Hostname')" min-width="140">
++          <template #default="{row}">{{ row.alias || row.hostname || '-' }}</template>
++        </el-table-column>
++        <el-table-column prop="ip" :label="T('Ip')" min-width="120"/>
++        <el-table-column :label="T('RegisteredAt')" min-width="160">
++          <template #default="{row}">{{ row.registered_at ? new Date(row.registered_at * 1000).toLocaleString() : '-' }}</template>
++        </el-table-column>
++      </el-table>
++    </el-card>
++
 +    <div class="grid2">
 +      <el-card shadow="never" class="section">
 +        <template #header>
@@ -4579,7 +4876,7 @@ index 0000000..57f6daf
 +          <el-table-column :label="T('Os')" min-width="130" show-overflow-tooltip>
 +            <template #default="{row}">{{ row.os || '-' }}</template>
 +          </el-table-column>
-+          <el-table-column prop="last_online_ip" :label="T('Ip')" min-width="120"/>
++          <el-table-column prop="ip" :label="T('Ip')" min-width="120"/>
 +          <el-table-column :label="T('Actions')" width="290" align="right" fixed="right">
 +            <template #default="{row}">
 +              <el-button type="primary" size="small" @click="connect(row.id)">{{ T('Link') }}</el-button>
@@ -4619,13 +4916,12 @@ index 0000000..57f6daf
 +  import { T } from '@/utils/i18n'
 +  import { BRAND, CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
 +  import { connectByClient } from '@/utils/peer'
-+  import { list as peerList } from '@/api/peer'
++  import { devices } from '@/api/sai'
 +  import { list as connList } from '@/api/audit'
 +  import { listBlocked, blockId } from '@/api/blocklist'
 +  import { useAppStore } from '@/store/app'
 +
 +  const app = useAppStore()
-+  const ONLINE_WINDOW = 60 // seconds since last heartbeat
 +  const ACTIVE_MAX_AGE = 24 * 3600 // ignore "new" records older than this that never closed
 +
 +  const loading = ref(false)
@@ -4647,13 +4943,13 @@ index 0000000..57f6daf
 +  }
 +
 +  const onlinePeers = computed(() => peers.value
-+    .filter(p => p.last_online_time && (now.value / 1000 - p.last_online_time) < ONLINE_WINDOW)
++    .filter(p => p.online)
 +    .sort((a, b) => String(a.alias || a.hostname).localeCompare(String(b.alias || b.hostname))))
 +
 +  const onlineFiltered = computed(() => {
 +    const q = search.value.trim().toLowerCase()
 +    if (!q) return onlinePeers.value
-+    return onlinePeers.value.filter(p => [p.id, p.hostname, p.alias, p.username, p.last_online_ip]
++    return onlinePeers.value.filter(p => [p.id, p.hostname, p.alias, p.username, p.ip]
 +      .some(v => String(v || '').toLowerCase().includes(q)))
 +  })
 +
@@ -4668,6 +4964,7 @@ index 0000000..57f6daf
 +  })
 +
 +  const recent = computed(() => conns.value.slice(0, 12))
++  const newest = computed(() => [...peers.value].sort((a, b) => b.registered_at - a.registered_at).slice(0, 5))
 +
 +  const hostMap = computed(() => Object.fromEntries(peers.value.map(p => [p.id, p.alias || p.hostname])))
 +  const hostOf = (id) => hostMap.value[id] || ''
@@ -4693,7 +4990,7 @@ index 0000000..57f6daf
 +    loading.value = true
 +    try {
 +      const [p, c, b] = await Promise.all([
-+        peerList({ page: 1, page_size: 2000 }).catch(() => null),
++        devices({ page: 1, page_size: 5000 }).catch(() => null),
 +        connList({ page: 1, page_size: 500 }).catch(() => null),
 +        listBlocked().catch(() => ({ supported: false, ids: [] })),
 +      ])
@@ -4856,10 +5153,10 @@ index 0000000..57f6daf
 +  }
 +</style>
 diff --git a/src/views/login/login.vue b/src/views/login/login.vue
-index f4b104f..01c4966 100644
+index f4b104f..fd00304 100644
 --- a/src/views/login/login.vue
 +++ b/src/views/login/login.vue
-@@ -1,43 +1,69 @@
+@@ -1,43 +1,72 @@
  <template>
 -  <div class="login-container">
 -    <div class="login-card">
@@ -4930,6 +5227,9 @@ index f4b104f..01c4966 100644
 +          <el-form-item :label="T('Password')">
 +            <el-input v-model="form.password" type="password" autocomplete="current-password" @keyup.enter.native="login" show-password></el-input>
 +          </el-form-item>
++          <el-form-item :label="T('TotpCode')" v-if="needTotp">
++            <el-input v-model="form.totp" autocomplete="one-time-code" @keyup.enter.native="login"/>
++          </el-form-item>
 +          <el-form-item :label="T('Captcha')" v-if="captchaCode">
 +            <el-input v-model="form.captcha" @keyup.enter.native="login" class="captcha-input">
 +              <template #append>
@@ -4961,7 +5261,7 @@ index f4b104f..01c4966 100644
    </div>
  </template>
  
-@@ -49,6 +75,12 @@
+@@ -49,6 +78,12 @@
    import { useRoute, useRouter } from 'vue-router'
    import { loginOptions, captcha } from '@/api/login'
    import { getCode, removeCode } from '@/utils/auth'
@@ -4974,16 +5274,33 @@ index f4b104f..01c4966 100644
  
    const oauthInfo = ref({})
    const userStore = useUserStore()
-@@ -87,7 +119,7 @@
+@@ -78,8 +113,10 @@
+     password: '',
+     platform: platform,
+     captcha: '',
+-    captcha_id: ''
++    captcha_id: '',
++    totp: ''
+   })
++  const needTotp = ref(false)
+ 
+   const captchaCode = ref('')
+   const redirect = route.query?.redirect
+@@ -87,7 +124,12 @@
      const res = await userStore.login(form).catch(e => e)
      if (!res.code) {
        ElMessage.success(T('LoginSuccess'))
 -      router.push({ path: redirect || '/', replace: true })
 +      router.push({ path: redirect || (userStore.route_names?.includes('*') ? '/dashboard/index' : '/'), replace: true })
++      return
++    }
++    if (res.code === 111 || res.code === 112) {
++      needTotp.value = true
++      form.totp = ''
        return
      }
      if (res.code === 110) {
-@@ -155,7 +187,7 @@
+@@ -155,7 +197,7 @@
          // 删除code，确保跳转之前对code进行清楚
          removeCode()
          ElMessage.success(T('LoginSuccess'))
@@ -4992,7 +5309,7 @@ index f4b104f..01c4966 100644
        }
      } else {
        // 如果code不存在, 现实登陆页面
-@@ -169,129 +201,231 @@
+@@ -169,129 +211,231 @@
  </script>
  
  <style scoped lang="scss">
@@ -5373,3 +5690,468 @@ index fd232ac..bde0ae2 100644
    watch(() => listQuery.page, getList)
  
    watch(() => listQuery.page_size, handlerQuery)
+diff --git a/src/views/sai/devices.vue b/src/views/sai/devices.vue
+new file mode 100644
+index 0000000..c73c1bf
+--- /dev/null
++++ b/src/views/sai/devices.vue
+@@ -0,0 +1,254 @@
++<template>
++  <div>
++    <div class="page-head">
++      <div>
++        <h1>{{ T('PeerManage') }}</h1>
++        <p>
++          {{ T('TotalDevices') }} {{ stats.total || 0 }} ·
++          {{ T('OnlineNow') }} {{ stats.online || 0 }} ·
++          {{ T('BlockedIds') }} {{ stats.blocked || 0 }}
++        </p>
++      </div>
++      <div class="head-actions">
++        <el-select v-model="clientKey" style="width: 170px" @change="setPreferredClient">
++          <el-option v-for="c in CLIENTS" :key="c.key" :label="c.label" :value="c.key"/>
++        </el-select>
++        <el-button :icon="Refresh" :loading="loading" @click="load">{{ T('Refresh') }}</el-button>
++      </div>
++    </div>
++
++    <el-alert v-if="!live" type="warning" :closable="false" show-icon :title="T('NoLiveStatus')" style="margin-bottom:16px"/>
++
++    <el-card shadow="never">
++      <div class="filters">
++        <el-input v-model="query.q" :placeholder="T('SearchAll')" :prefix-icon="Search" clearable style="width: 260px"/>
++        <el-radio-group v-model="query.status">
++          <el-radio-button label="">{{ T('All') }}</el-radio-button>
++          <el-radio-button label="online">{{ T('Online') }}</el-radio-button>
++          <el-radio-button label="offline">{{ T('Offline') }}</el-radio-button>
++          <el-radio-button label="blocked">{{ T('Blocked') }}</el-radio-button>
++        </el-radio-group>
++        <el-select v-model="query.group_id" :placeholder="T('Group')" clearable style="width: 160px">
++          <el-option v-for="g in groups" :key="g.id" :label="g.name" :value="g.id"/>
++        </el-select>
++        <el-select v-model="query.sort" style="width: 190px">
++          <el-option :label="T('SortOnline')" value="online"/>
++          <el-option :label="T('SortRegistered')" value="registered"/>
++          <el-option :label="T('SortConnected')" value="connected"/>
++        </el-select>
++      </div>
++      <div class="bulk">
++        <el-button type="primary" @click="openAdd">{{ T('Add') }}</el-button>
++        <el-button :disabled="!selected.length" @click="openEdit(selected)">{{ T('Edit') }} ({{ selected.length }})</el-button>
++        <el-button type="danger" plain :disabled="!selected.length || !canBlock" @click="block(selectedIds, true)">{{ T('Block') }}</el-button>
++        <el-button type="success" plain :disabled="!selected.length || !canBlock" @click="block(selectedIds, false)">{{ T('Unblock') }}</el-button>
++        <el-button type="danger" :disabled="!selected.length" @click="remove(selectedIds)">{{ T('Delete') }}</el-button>
++      </div>
++
++      <el-table :data="rows" v-loading="loading" row-key="id" @selection-change="v => selected = v">
++        <el-table-column type="selection" width="46" reserve-selection/>
++        <el-table-column label="ID" min-width="150">
++          <template #default="{row}">
++            <span class="status-dot" :class="{on: row.online}"></span>
++            <span class="mono strong">{{ row.id }}</span>
++            <el-icon class="copy" @click="copy(row.id)"><CopyDocument/></el-icon>
++            <div class="sub">
++              <el-tag v-if="row.blocked" type="danger" size="small" effect="dark">{{ T('Blocked') }}</el-tag>
++              {{ row.alias || row.hostname }}
++            </div>
++          </template>
++        </el-table-column>
++        <el-table-column :label="T('InstallPassword')" min-width="220">
++          <template #default="{row}">
++            <span v-if="row.customer_changed_at" class="sub">{{ T('CustomerChanged') }}<br/>{{ when(row.customer_changed_at) }}</span>
++            <secret v-else-if="row.has_password" :id="row.id" kind="password" :at="row.pw_at"/>
++            <span v-else class="sub">-</span>
++          </template>
++        </el-table-column>
++        <el-table-column :label="T('OneTimePassword')" min-width="220">
++          <template #default="{row}">
++            <secret v-if="row.has_otp && row.online && !row.customer_changed_at" :id="row.id" kind="otp" :at="row.otp_at"/>
++            <span v-else class="sub">-</span>
++          </template>
++        </el-table-column>
++        <el-table-column :label="T('Os')" min-width="130" show-overflow-tooltip>
++          <template #default="{row}">{{ row.os || '-' }}<div class="sub">{{ row.username }}</div></template>
++        </el-table-column>
++        <el-table-column prop="ip" :label="T('Ip')" min-width="120"/>
++        <el-table-column :label="T('RegisteredAt')" min-width="130">
++          <template #default="{row}">{{ when(row.registered_at) }}</template>
++        </el-table-column>
++        <el-table-column :label="T('LastOnlineTime')" min-width="130">
++          <template #default="{row}">{{ row.online ? T('Online') : when(row.last_online) }}</template>
++        </el-table-column>
++        <el-table-column :label="T('LastConnected')" min-width="130">
++          <template #default="{row}">{{ when(row.last_connected) }}</template>
++        </el-table-column>
++        <el-table-column :label="T('Actions')" width="390" fixed="right" align="right">
++          <template #default="{row}">
++            <el-button type="primary" size="small" @click="connect(row.id)">{{ T('Link') }}</el-button>
++            <el-button v-if="webClient" size="small" @click="openWeb(row.id)">{{ T('WebClient') }}</el-button>
++            <el-button size="small" @click="openEdit([row])">{{ T('Edit') }}</el-button>
++            <el-button v-if="canBlock" size="small" :type="row.blocked ? 'success' : 'danger'" plain @click="block([row.id], !row.blocked)">
++              {{ row.blocked ? T('Unblock') : T('Block') }}
++            </el-button>
++            <el-button size="small" type="danger" @click="remove([row.id])">{{ T('Delete') }}</el-button>
++          </template>
++        </el-table-column>
++      </el-table>
++
++      <el-pagination class="pager" background layout="total, sizes, prev, pager, next, jumper"
++                     :page-sizes="[10, 20, 50, 100]" v-model:page-size="query.page_size"
++                     v-model:current-page="query.page" :total="total"/>
++    </el-card>
++
++    <el-dialog v-model="dialog.show" :title="dialog.mode === 'add' ? T('Add') : T('Edit')" width="560">
++      <el-form label-position="top">
++        <el-form-item v-if="dialog.mode === 'add'" :label="T('AddLines')">
++          <el-input v-model="dialog.lines" type="textarea" :rows="6" placeholder="123456789, ACC-PC01"/>
++        </el-form-item>
++        <el-form-item v-if="dialog.mode === 'edit' && dialog.ids.length === 1" :label="T('Alias')">
++          <el-input v-model="dialog.alias"/>
++        </el-form-item>
++        <p v-if="dialog.mode === 'edit' && dialog.ids.length > 1" class="sub">{{ dialog.ids.join(', ') }}</p>
++        <el-form-item :label="T('Group')">
++          <el-select v-model="dialog.group_id" clearable style="width: 100%">
++            <el-option v-for="g in groups" :key="g.id" :label="g.name" :value="g.id"/>
++          </el-select>
++        </el-form-item>
++      </el-form>
++      <template #footer>
++        <el-button @click="dialog.show = false">{{ T('Cancel') }}</el-button>
++        <el-button type="primary" @click="submit">{{ T('Submit') }}</el-button>
++      </template>
++    </el-dialog>
++  </div>
++</template>
++
++<script setup>
++  import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
++  import { ElMessage, ElMessageBox } from 'element-plus'
++  import { CopyDocument, Refresh, Search } from '@element-plus/icons'
++  import { T } from '@/utils/i18n'
++  import { CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
++  import { connectByClient } from '@/utils/peer'
++  import { handleClipboard } from '@/utils/clipboard'
++  import { list as deviceGroups } from '@/api/device_group'
++  import { blockDevices, deleteDevices, devices, saveDevices } from '@/api/sai'
++  import { useAppStore } from '@/store/app'
++  import Secret from '@/views/sai/secret.vue'
++
++  const app = useAppStore()
++  const webClient = computed(() => !!app.setting.appConfig?.web_client)
++  const clientKey = ref(preferredClient().key)
++
++  const loading = ref(false)
++  const rows = ref([])
++  const total = ref(0)
++  const stats = ref({})
++  const live = ref(true)
++  const canBlock = ref(false)
++  const groups = ref([])
++  const selected = ref([])
++  const selectedIds = computed(() => selected.value.map(r => r.id))
++  const query = reactive({ q: '', status: '', group_id: '', sort: 'online', page: 1, page_size: 20 })
++
++  const load = async () => {
++    loading.value = true
++    const res = await devices(query).catch(() => null)
++    loading.value = false
++    if (!res) return
++    rows.value = res.data.list
++    total.value = res.data.total
++    stats.value = res.data.stats
++    live.value = res.data.live
++    canBlock.value = res.data.can_block
++  }
++
++  let debounce = null
++  watch(() => [query.q, query.status, query.group_id, query.sort, query.page_size], () => {
++    clearTimeout(debounce)
++    debounce = setTimeout(() => query.page === 1 ? load() : (query.page = 1), 250)
++  })
++  watch(() => query.page, load)
++
++  const when = (t) => t ? new Date(t * 1000).toLocaleString() : '-'
++  const copy = (v, e) => handleClipboard(v, e || window.event)
++  const connect = (id) => connectByClient(id, CLIENTS.find(c => c.key === clientKey.value)?.scheme)
++  const openWeb = (id) => window.open(`${location.origin}/webclient/#/?id=${id}`, '_blank')
++
++  const ask = (msg) => ElMessageBox.confirm(msg, T('Confirm'), {
++    type: 'warning', confirmButtonText: T('Confirm'), cancelButtonText: T('Cancel'),
++  }).then(() => true).catch(() => false)
++
++  const done = () => {
++    ElMessage.success(T('OperationSuccess'))
++    load()
++  }
++  const block = async (ids, on) => {
++    if (!await ask(T(on ? 'BlockConfirm' : 'UnblockConfirm', { param: ids.join(', ') }))) return
++    await blockDevices(ids, on)
++    done()
++  }
++  const remove = async (ids) => {
++    if (!await ask(T('DeleteDevicesConfirm', { param: ids.length }))) return
++    await deleteDevices(ids)
++    done()
++  }
++
++  const dialog = reactive({ show: false, mode: 'add', ids: [], lines: '', alias: '', group_id: '' })
++  const openAdd = () => Object.assign(dialog, { show: true, mode: 'add', ids: [], lines: '', alias: '', group_id: '' })
++  const openEdit = (list) => Object.assign(dialog, {
++    show: true, mode: 'edit', ids: list.map(r => r.id), lines: '',
++    alias: list.length === 1 ? list[0].alias : '',
++    group_id: list.length === 1 && list[0].group_id ? list[0].group_id : '',
++  })
++  const submit = async () => {
++    let items = []
++    const group = dialog.group_id ? { group_id: dialog.group_id } : {}
++    if (dialog.mode === 'add') {
++      items = dialog.lines.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
++        const [id, ...rest] = l.split(',')
++        const alias = rest.join(',').trim()
++        return { id: id.trim(), ...(alias ? { alias } : {}), ...group }
++      })
++    } else {
++      items = dialog.ids.map(id => ({ id, ...(dialog.ids.length === 1 ? { alias: dialog.alias } : {}), ...group }))
++    }
++    if (!items.length) return
++    await saveDevices(items)
++    dialog.show = false
++    done()
++  }
++
++  let timer = null
++  const start = () => {
++    clearInterval(timer)
++    load()
++    timer = setInterval(load, 15000)
++  }
++  const stop = () => clearInterval(timer)
++  onMounted(async () => {
++    const res = await deviceGroups({ page: 1, page_size: 999 }).catch(() => null)
++    groups.value = res?.data?.list || []
++  })
++  onMounted(start)
++  onActivated(start)
++  onDeactivated(stop)
++  onBeforeUnmount(stop)
++</script>
++
++<style scoped lang="scss">
++  .head-actions, .filters, .bulk {
++    display: flex;
++    gap: 10px;
++    flex-wrap: wrap;
++    align-items: center;
++  }
++  .filters, .bulk { margin-bottom: 14px; }
++  .bulk .el-button + .el-button { margin-left: 0; }
++  .strong { font-weight: 600; }
++  .sub { font-size: 12px; color: #6B7280; }
++  .copy { cursor: pointer; margin-left: 6px; }
++  .pager { margin-top: 16px; justify-content: flex-end; }
++</style>
+diff --git a/src/views/sai/secret.vue b/src/views/sai/secret.vue
+new file mode 100644
+index 0000000..4097231
+--- /dev/null
++++ b/src/views/sai/secret.vue
+@@ -0,0 +1,37 @@
++<template>
++  <div class="secret">
++    <span class="mono">{{ value || '••••••••' }}</span>
++    <el-button link type="primary" size="small" @click="toggle">{{ value ? T('Hide') : T('Show') }}</el-button>
++    <el-button link size="small" @click="copy">{{ T('Copy') }}</el-button>
++  </div>
++</template>
++
++<script setup>
++  import { onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
++  import { T } from '@/utils/i18n'
++  import { handleClipboard } from '@/utils/clipboard'
++  import { revealPassword } from '@/api/sai'
++
++  const props = defineProps({ id: String, kind: String, at: Number })
++  const value = ref('')
++  let timer = null
++  const hide = () => {
++    value.value = ''
++    clearTimeout(timer)
++  }
++  const fetchValue = async () => (await revealPassword(props.id, props.kind)).data.value
++  const toggle = async () => {
++    if (value.value) return hide()
++    value.value = await fetchValue()
++    timer = setTimeout(hide, 30000)
++  }
++  const copy = async (e) => handleClipboard(value.value || await fetchValue(), e)
++  watch(() => [props.id, props.at], hide)
++  onDeactivated(hide)
++  onBeforeUnmount(hide)
++</script>
++
++<style scoped>
++  .secret { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
++  .secret .el-button + .el-button { margin-left: 0; }
++</style>
+diff --git a/src/views/sai/security.vue b/src/views/sai/security.vue
+new file mode 100644
+index 0000000..0dfcee7
+--- /dev/null
++++ b/src/views/sai/security.vue
+@@ -0,0 +1,156 @@
++<template>
++  <div>
++    <div class="page-head">
++      <div>
++        <h1>{{ T('Security') }}</h1>
++        <p>{{ T('TotpTips') }}</p>
++      </div>
++    </div>
++
++    <el-card shadow="never">
++      <template #header>
++        <div class="card-head">
++          <span>{{ T('TwoFactor') }}</span>
++          <el-tag :type="enabled ? 'success' : 'info'" effect="dark">{{ enabled ? T('Enabled') : T('Disabled') }}</el-tag>
++        </div>
++      </template>
++
++      <template v-if="!enabled && !setup.secret">
++        <el-button type="primary" @click="start">{{ T('EnableTotp') }}</el-button>
++      </template>
++
++      <template v-else-if="!enabled">
++        <p>{{ T('TotpScan') }}</p>
++        <img v-if="setup.qr" :src="setup.qr" alt="QR" width="200" height="200"/>
++        <p class="mono">{{ setup.secret }}</p>
++        <el-form inline @submit.prevent="enable">
++          <el-form-item :label="T('TotpCode')">
++            <el-input v-model="code" maxlength="6" style="width: 140px"/>
++          </el-form-item>
++          <el-button type="primary" @click="enable">{{ T('Confirm') }}</el-button>
++        </el-form>
++      </template>
++
++      <template v-else>
++        <div v-if="recovery.length" class="recovery">
++          <el-alert type="warning" :closable="false" show-icon :title="T('RecoveryTips')"/>
++          <pre class="mono">{{ recovery.join('\n') }}</pre>
++        </div>
++        <el-form inline @submit.prevent="disable">
++          <el-form-item :label="T('Password')">
++            <el-input v-model="password" type="password" show-password style="width: 200px"/>
++          </el-form-item>
++          <el-form-item :label="T('TotpCode')">
++            <el-input v-model="code" style="width: 140px"/>
++          </el-form-item>
++          <el-button type="danger" @click="disable">{{ T('DisableTotp') }}</el-button>
++        </el-form>
++      </template>
++    </el-card>
++
++    <template v-if="isAdmin">
++      <el-card shadow="never">
++        <template #header><span>{{ T('TotpUsers') }}</span></template>
++        <el-table :data="users">
++          <el-table-column prop="username" :label="T('Username')"/>
++          <el-table-column :label="T('Actions')" width="180" align="right">
++            <template #default="{row}">
++              <el-button size="small" type="danger" plain @click="reset(row)">{{ T('ResetTotp') }}</el-button>
++            </template>
++          </el-table-column>
++        </el-table>
++      </el-card>
++
++      <el-card shadow="never">
++        <template #header><span>{{ T('EnrollToken') }}</span></template>
++        <p class="sub">{{ T('EnrollTokenTips') }}</p>
++        <el-button v-if="!token" @click="showToken">{{ T('Show') }}</el-button>
++        <template v-else>
++          <span class="mono">{{ token }}</span>
++          <el-button link type="primary" @click="e => handleClipboard(token, e)">{{ T('Copy') }}</el-button>
++        </template>
++      </el-card>
++
++      <el-card shadow="never">
++        <template #header><span>{{ T('PasswordViewLog') }}</span></template>
++        <el-table :data="views" max-height="420">
++          <el-table-column :label="T('CreatedAt')" prop="created_at" min-width="160"/>
++          <el-table-column :label="T('Username')" prop="username" min-width="120"/>
++          <el-table-column label="ID" prop="peer_id" min-width="120"/>
++          <el-table-column :label="T('Type')" min-width="160">
++            <template #default="{row}">{{ T(row.kind === 'otp' ? 'OneTimePassword' : 'InstallPassword') }}</template>
++          </el-table-column>
++          <el-table-column label="IP" prop="ip" min-width="130"/>
++        </el-table>
++      </el-card>
++    </template>
++  </div>
++</template>
++
++<script setup>
++  import { computed, onActivated, onMounted, reactive, ref } from 'vue'
++  import { ElMessage, ElMessageBox } from 'element-plus'
++  import QRCode from 'qrcode'
++  import { T } from '@/utils/i18n'
++  import { useUserStore } from '@/store/user'
++  import { handleClipboard } from '@/utils/clipboard'
++  import { list as userList } from '@/api/user'
++  import * as sai from '@/api/sai'
++
++  const userStore = useUserStore()
++  const isAdmin = computed(() => !!userStore.route_names?.includes('*'))
++  const enabled = ref(false)
++  const setup = reactive({ secret: '', qr: '' })
++  const code = ref('')
++  const password = ref('')
++  const recovery = ref([])
++  const users = ref([])
++  const views = ref([])
++  const token = ref('')
++
++  const load = async () => {
++    enabled.value = (await sai.totpStatus()).data.enabled
++    if (!isAdmin.value) return
++    const [ids, all, log] = await Promise.all([sai.totpUsers(), userList({ page: 1, page_size: 999 }), sai.passwordViews()])
++    users.value = (all.data.list || []).filter(u => ids.data.includes(u.id) && u.username !== userStore.username)
++    views.value = log.data
++  }
++  const start = async () => {
++    const res = await sai.totpSetup()
++    setup.qr = await QRCode.toDataURL(res.data.uri, { width: 200, margin: 1 })
++    setup.secret = res.data.secret
++    code.value = ''
++  }
++  const enable = async () => {
++    const res = await sai.totpEnable(code.value)
++    recovery.value = res.data.recovery
++    setup.secret = setup.qr = code.value = ''
++    ElMessage.success(T('OperationSuccess'))
++    load()
++  }
++  const disable = async () => {
++    await sai.totpDisable(password.value, code.value)
++    password.value = code.value = ''
++    recovery.value = []
++    ElMessage.success(T('OperationSuccess'))
++    load()
++  }
++  const reset = async (row) => {
++    const ok = await ElMessageBox.confirm(T('Confirm?', { param: T('ResetTotp') }), row.username, { type: 'warning' })
++      .then(() => true).catch(() => false)
++    if (!ok) return
++    await sai.totpReset(row.id)
++    load()
++  }
++  const showToken = async () => { token.value = (await sai.enrollToken()).data.token }
++
++  onMounted(load)
++  onActivated(load)
++</script>
++
++<style scoped lang="scss">
++  .card-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
++  .el-card + .el-card { margin-top: 16px; }
++  .sub { font-size: 13px; color: #6B7280; }
++  .recovery pre { line-height: 1.8; }
++</style>
