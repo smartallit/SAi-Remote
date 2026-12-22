@@ -3290,7 +3290,7 @@ index 7a18b97..9b543d1 100644
          path: 'group',
          name: 'UserGroup',
 diff --git a/src/store/app.js b/src/store/app.js
-index 46caaf3..4efa092 100644
+index 46caaf3..51b32f0 100644
 --- a/src/store/app.js
 +++ b/src/store/app.js
 @@ -1,5 +1,7 @@
@@ -3333,6 +3333,15 @@ index 46caaf3..4efa092 100644
 +        if (res.data.title && res.data.title !== 'RustDesk API Admin') this.replaceAdminTitle(res.data.title)
          this.setting.hello = res.data.hello
        })
+     },
+@@ -86,6 +89,8 @@ export const useAppStore = defineStore({
+         localStorage.setItem(`${prefix}custom-rendezvous-server`, res.data.id_server)
+         localStorage.setItem(`${prefix}key`, res.data.key)
+         localStorage.setItem(`${prefix}api-server`, res.data.api_server)
++        localStorage.setItem('custom-rendezvous-server', res.data.id_server)
++        localStorage.setItem('key', res.data.key)
+       }
+ 
      },
 diff --git a/src/styles/style.scss b/src/styles/style.scss
 index 4f766d6..b7fb7e9 100644
@@ -4307,7 +4316,7 @@ index d7d6198..1eea94f 100644
 -
  }
 diff --git a/src/utils/webclient.js b/src/utils/webclient.js
-index 5fe411e..517a4ab 100644
+index 5fe411e..a199da1 100644
 --- a/src/utils/webclient.js
 +++ b/src/utils/webclient.js
 @@ -11,8 +11,8 @@ const app = useAppStore()
@@ -4317,10 +4326,17 @@ index 5fe411e..517a4ab 100644
 -  console.log(app.setting.rustdeskConfig)
 -  window.open(`${app.setting.rustdeskConfig.api_server}/webclient2/#/${row.id}`)
 +  // SAiDesk: v2 was removed upstream; use the bundled web client served by the API.
-+  window.open(`${location.origin}/webclient/#/${row.id}`)
++  window.open(`${location.origin}/webclient/#/?id=${row.id}`)
  }
  
  export async function getPeerSlat (id) {
+@@ -94,5 +94,5 @@ export async function getPeerSlat (id) {
+ }
+ 
+ export function getV2ShareUrl (token) {
+-  return `${app.setting.rustdeskConfig.api_server}/webclient2/#/?share_token=${token}`
++  return `${app.setting.rustdeskConfig.api_server}/webclient/#/?share_token=${token}`
+ }
 diff --git a/src/views/blocklist/index.vue b/src/views/blocklist/index.vue
 new file mode 100644
 index 0000000..800508b
@@ -4457,7 +4473,7 @@ index 0000000..800508b
 +</style>
 diff --git a/src/views/dashboard/index.vue b/src/views/dashboard/index.vue
 new file mode 100644
-index 0000000..d330456
+index 0000000..57f6daf
 --- /dev/null
 +++ b/src/views/dashboard/index.vue
 @@ -0,0 +1,378 @@
@@ -4693,7 +4709,7 @@ index 0000000..d330456
 +  }
 +
 +  const connect = (id) => connectByClient(id, CLIENTS.find(c => c.key === clientKey.value)?.scheme)
-+  const openWeb = (id) => window.open(`${location.origin}/webclient/#/${id}`, '_blank')
++  const openWeb = (id) => window.open(`${location.origin}/webclient/#/?id=${id}`, '_blank')
 +
 +  const doBlock = async (id) => {
 +    const ok = await ElMessageBox.confirm(T('BlockConfirm', { param: id }), T('Block'), {
@@ -5292,7 +5308,7 @@ index f4b104f..01c4966 100644
 \ No newline at end of file
 +</style>
 diff --git a/src/views/peer/index.vue b/src/views/peer/index.vue
-index fd232ac..b02b8d6 100644
+index fd232ac..bde0ae2 100644
 --- a/src/views/peer/index.vue
 +++ b/src/views/peer/index.vue
 @@ -72,6 +72,7 @@
@@ -5352,7 +5368,7 @@ index fd232ac..b02b8d6 100644
 +    done ? ElMessage.success(T('OperationSuccess')) : ElMessage.error(T('Error'))
 +    loadBlocked()
 +  }
-+  const openWebClient = (id) => window.open(`${location.origin}/webclient/#/${id}`, '_blank')
++  const openWebClient = (id) => window.open(`${location.origin}/webclient/#/?id=${id}`, '_blank')
 +
    watch(() => listQuery.page, getList)
  
