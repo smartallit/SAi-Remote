@@ -2997,10 +2997,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/src/layout/components/aside.vue b/src/layout/components/aside.vue
-index 4d43983..fa4176a 100644
+index 4d43983..c0fb5b6 100644
 --- a/src/layout/components/aside.vue
 +++ b/src/layout/components/aside.vue
-@@ -1,20 +1,90 @@
+@@ -1,20 +1,77 @@
  <template>
 -  <el-scrollbar class="scroll-sidebar" height="100vh">
 -    <menus></menus>
@@ -3016,9 +3016,6 @@ index 4d43983..fa4176a 100644
 +    <el-scrollbar class="scroll-sidebar">
 +      <menus></menus>
 +    </el-scrollbar>
-+    <div class="side-foot" v-if="!collapsed">
-+      <div>{{ BRAND.companyEn }}</div>
-+    </div>
 +  </div>
  </template>
 -<script>
@@ -3028,7 +3025,6 @@ index 4d43983..fa4176a 100644
 +  import { computed } from 'vue'
 +  import { useAppStore } from '@/store/app'
 +  import icon from '@/assets/saidesk-icon.png'
-+  import { BRAND } from '@/utils/brand'
  
 -  export default defineComponent({
 -    name: 'GAside',
@@ -3090,15 +3086,6 @@ index 4d43983..fa4176a 100644
 -  background-color: #2d3a4b;
 +  flex: 1;
 +  min-height: 0;
-+}
-+
-+.side-foot {
-+  flex: none;
-+  padding: 12px 18px;
-+  font-size: 11px;
-+  color: #6B7080;
-+  border-top: 1px solid rgba(255, 255, 255, .06);
-+  line-height: 1.4;
  }
  </style>
 diff --git a/src/layout/components/header.vue b/src/layout/components/header.vue
@@ -3262,10 +3249,10 @@ index 8b24479..cc061e2 100644
      align-items: center;
      justify-content: space-around;
 diff --git a/src/layout/index.vue b/src/layout/index.vue
-index d5ab9d4..5edd5fe 100644
+index d5ab9d4..fa31af0 100644
 --- a/src/layout/index.vue
 +++ b/src/layout/index.vue
-@@ -1,23 +1,19 @@
+@@ -1,70 +1,134 @@
  <template>
    <el-config-provider :locale="appStore.setting.locale.value">
 -    <el-container :style="{'--sideBarWidth': sideBarWidth}">
@@ -3294,11 +3281,15 @@ index d5ab9d4..5edd5fe 100644
              </transition>
            </router-view>
          </el-main>
-@@ -27,44 +23,86 @@
++        <footer class="app-footer">© {{ year }} <span class="th">{{ BRAND.companyTh }} · </span>{{ BRAND.companyEn }}</footer>
+       </el-container>
+     </el-container>
+   </el-config-provider>
  </template>
  
  <script setup>
 +  import { useRoute } from 'vue-router'
++  import { BRAND } from '@/utils/brand'
    import { useAppStore } from '@/store/app'
 -  import { useTagsStore } from '@/store/tags'
 -  import { ref, computed } from 'vue'
@@ -3313,6 +3304,7 @@ index d5ab9d4..5edd5fe 100644
    const leftWidth = computed(() => appStore.setting.sideIsCollapse ? '64px' : 'var(--sideBarWidth)')
  
 -  const cachedTags = ref([])
++  const year = new Date().getFullYear() + (localStorage.getItem('lang') === 'en' ? 0 : 543)
 +  const route = useRoute()
 +  watch(() => route.path, () => { appStore.setting.drawer = false })
  
@@ -3390,6 +3382,29 @@ index d5ab9d4..5edd5fe 100644
 +}
 +
 +.app-header { flex: none; }
++
++.app-footer {
++  flex: none;
++  padding: 10px 16px;
++  text-align: center;
++  font-size: 12px;
++  line-height: 1.5;
++  color: var(--el-text-color-secondary);
++  background: var(--el-bg-color);
++  border-top: 1px solid var(--card-border);
++}
++
++@media (max-width: 767px) {
++  .app-footer {
++    padding: 8px;
++    font-size: 11px;
++    white-space: nowrap;
++    overflow: hidden;
++    text-overflow: ellipsis;
++
++    .th { display: none; }
++  }
++}
 +
 +.app-main {
 +  min-height: 0;
