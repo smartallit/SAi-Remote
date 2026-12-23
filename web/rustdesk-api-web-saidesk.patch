@@ -4444,7 +4444,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..2584c74 100644
+index 386bb16..3e017d3 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,10 +192,10 @@
@@ -4482,7 +4482,7 @@ index 386bb16..2584c74 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
-@@ -531,5 +531,314 @@
+@@ -531,5 +531,317 @@
    },
    "Remark": {
      "One": "Remark"
@@ -4795,16 +4795,19 @@ index 386bb16..2584c74 100644
 +  },
 +  "BookExisting": {
 +    "One": "Already there"
++  },
++  "CopyId": {
++    "One": "Copy ID"
    }
 -}
 +}
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..f9aefe4
+index 0000000..5ff9e11
 --- /dev/null
 +++ b/src/utils/i18n/th.json
-@@ -0,0 +1,830 @@
+@@ -0,0 +1,833 @@
 +{
 +  "Login": {
 +    "One": "เข้าสู่ระบบ"
@@ -5633,6 +5636,9 @@ index 0000000..f9aefe4
 +  },
 +  "BookExisting": {
 +    "One": "มีอยู่แล้ว"
++  },
++  "CopyId": {
++    "One": "คัดลอก ID"
 +  }
 +}
 \ No newline at end of file
@@ -5736,6 +5742,26 @@ index 5fe411e..a199da1 100644
 -  return `${app.setting.rustdeskConfig.api_server}/webclient2/#/?share_token=${token}`
 +  return `${app.setting.rustdeskConfig.api_server}/webclient/#/?share_token=${token}`
  }
+diff --git a/src/views/address_book/index.vue b/src/views/address_book/index.vue
+index 82a85b2..c96341a 100644
+--- a/src/views/address_book/index.vue
++++ b/src/views/address_book/index.vue
+@@ -68,7 +68,6 @@
+         <el-table-column prop="hash" :label="T('Hash')" align="center" width="150" show-overflow-tooltip/>
+         <el-table-column :label="T('Actions')" align="center" class-name="table-actions" width="500" fixed="right">
+           <template #default="{row}">
+-            <el-button type="success" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
+             <el-button v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
+             <!--            <el-button type="primary" @click="toShowShare(row)">{{ T('ShareByWebClient') }}</el-button>-->
+             <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+@@ -183,7 +182,6 @@
+   import { toWebClientLink } from '@/utils/webclient'
+   import { T } from '@/utils/i18n'
+   import { useRoute } from 'vue-router'
+-  import { connectByClient } from '@/utils/peer'
+   import { useAppStore } from '@/store/app'
+   import { handleClipboard } from '@/utils/clipboard'
+   import { CopyDocument } from '@element-plus/icons'
 diff --git a/src/views/blocklist/index.vue b/src/views/blocklist/index.vue
 new file mode 100644
 index 0000000..800508b
@@ -5872,10 +5898,10 @@ index 0000000..800508b
 +</style>
 diff --git a/src/views/dashboard/index.vue b/src/views/dashboard/index.vue
 new file mode 100644
-index 0000000..122a08b
+index 0000000..b903215
 --- /dev/null
 +++ b/src/views/dashboard/index.vue
-@@ -0,0 +1,418 @@
+@@ -0,0 +1,413 @@
 +<template>
 +  <div class="dashboard">
 +    <div class="page-head">
@@ -5884,10 +5910,6 @@ index 0000000..122a08b
 +        <p>{{ BRAND.product }} · {{ T('AutoRefresh') }} · {{ updatedText }}</p>
 +      </div>
 +      <div class="head-actions">
-+        <span class="open-with">{{ T('OpenWith') }}</span>
-+        <el-select v-model="clientKey" style="width: 170px" @change="setPreferredClient">
-+          <el-option v-for="c in CLIENTS" :key="c.key" :label="c.label" :value="c.key"/>
-+        </el-select>
 +        <el-button :icon="Refresh" :loading="loading" @click="load">{{ T('Refresh') }}</el-button>
 +      </div>
 +    </div>
@@ -6005,8 +6027,8 @@ index 0000000..122a08b
 +          <el-table-column :label="T('Actions')" width="180" align="center" :fixed="app.setting.isMobile ? false : 'right'">
 +            <template #default="{row}">
 +              <div class="actions">
-+                <el-tooltip :content="T('Link')" placement="top" :enterable="false">
-+                  <el-button circle size="small" type="primary" :icon="Monitor" :aria-label="T('Link')" @click="connect(row.id)"/>
++                <el-tooltip :content="T('CopyId')" placement="top" :enterable="false">
++                  <el-button circle size="small" type="primary" :icon="CopyDocument" :aria-label="T('CopyId')" @click="copyId(row.id, $event)"/>
 +                </el-tooltip>
 +                <el-tooltip v-if="webClient" :content="T('WebClient')" placement="top" :enterable="false">
 +                  <el-button circle size="small" :icon="LinkIcon" :aria-label="T('WebClient')" @click="openWeb(row.id)"/>
@@ -6048,12 +6070,12 @@ index 0000000..122a08b
 +<script setup>
 +  import { ref, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated } from 'vue'
 +  import { ElMessage, ElMessageBox } from 'element-plus'
-+  import { Refresh, Search, Monitor, Connection, VideoCamera, DataLine, CircleClose, Link as LinkIcon, Notebook } from '@element-plus/icons'
++  import { Refresh, Search, Monitor, Connection, VideoCamera, DataLine, CircleClose, CopyDocument, Link as LinkIcon, Notebook } from '@element-plus/icons'
 +  import { T } from '@/utils/i18n'
 +  import { addDevicesToBook } from '@/utils/addressBook'
 +  import { stamp } from '@/utils/time'
-+  import { BRAND, CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
-+  import { connectByClient } from '@/utils/peer'
++  import { BRAND } from '@/utils/brand'
++  import { handleClipboard } from '@/utils/clipboard'
 +  import { devices, sessionLogs } from '@/api/sai'
 +  import { listBlocked, blockId } from '@/api/blocklist'
 +  import { useAppStore } from '@/store/app'
@@ -6070,7 +6092,6 @@ index 0000000..122a08b
 +  const search = ref('')
 +  const updatedAt = ref(null)
 +  const now = ref(Date.now())
-+  const clientKey = ref(preferredClient().key)
 +
 +  const webClient = computed(() => !!app.setting.appConfig?.web_client)
 +
@@ -6138,7 +6159,7 @@ index 0000000..122a08b
 +    }
 +  }
 +
-+  const connect = (id) => connectByClient(id, CLIENTS.find(c => c.key === clientKey.value)?.scheme)
++  const copyId = (id, e) => handleClipboard(id, e)
 +  const openWeb = (id) => window.open(`${location.origin}/webclient/#/?id=${id}`, '_blank')
 +
 +  const doBlock = async (id) => {
@@ -6766,8 +6787,68 @@ index f4b104f..fd00304 100644
 -</style>
 \ No newline at end of file
 +</style>
+diff --git a/src/views/my/address_book/index.vue b/src/views/my/address_book/index.vue
+index ec7f060..a5d7a25 100644
+--- a/src/views/my/address_book/index.vue
++++ b/src/views/my/address_book/index.vue
+@@ -55,7 +55,6 @@
+         <el-table-column prop="hash" :label="T('Hash')" align="center" width="150" show-overflow-tooltip/>
+         <el-table-column :label="T('Actions')" align="center" class-name="table-actions" width="600" fixed="right">
+           <template #default="{row}">
+-            <el-button type="success" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
+             <el-button v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
+             <el-button v-if="appStore.setting.appConfig.web_client" type="primary" @click="toShowShare(row)">{{ T('ShareByWebClient') }}</el-button>
+             <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+@@ -180,7 +179,6 @@
+   import { T } from '@/utils/i18n'
+   import shareByWebClient from '@/views/address_book/components/shareByWebClient.vue'
+   import { useAppStore } from '@/store/app'
+-  import { connectByClient } from '@/utils/peer'
+   import { handleClipboard } from '@/utils/clipboard'
+   import { CopyDocument } from '@element-plus/icons'
+   import PlatformIcons from '@/components/icons/platform.vue'
+diff --git a/src/views/my/address_book/indexv2.vue b/src/views/my/address_book/indexv2.vue
+index 4287f4f..d05c089 100644
+--- a/src/views/my/address_book/indexv2.vue
++++ b/src/views/my/address_book/indexv2.vue
+@@ -67,7 +67,6 @@
+           <el-table-column prop="hash" :label="T('Hash')" align="center" width="150" show-overflow-tooltip/>
+           <el-table-column :label="T('Actions')" align="center" class-name="table-actions" width="600" fixed="right">
+             <template #default="{row}">
+-              <el-button type="success" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
+               <el-button v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
+               <el-button v-if="appStore.setting.appConfig.web_client" type="primary" @click="toShowShare(row)">{{ T('ShareByWebClient') }}</el-button>
+               <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+@@ -174,7 +173,6 @@
+   import { T } from '@/utils/i18n'
+   import shareByWebClient from '@/views/address_book/components/shareByWebClient.vue'
+   import { useAppStore } from '@/store/app'
+-  import { connectByClient } from '@/utils/peer'
+   import { handleClipboard } from '@/utils/clipboard'
+   import { CopyDocument } from '@element-plus/icons'
+ 
+diff --git a/src/views/my/peer/index.vue b/src/views/my/peer/index.vue
+index e5298bf..f84ea13 100644
+--- a/src/views/my/peer/index.vue
++++ b/src/views/my/peer/index.vue
+@@ -56,7 +56,6 @@
+         <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="center" width="150"/>
+         <el-table-column :label="T('Actions')" align="center" width="500" class-name="table-actions" fixed="right">
+           <template #default="{row}">
+-            <el-button type="success" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
+             <el-button v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
+             <el-button type="primary" @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
+             <el-button @click="toView(row)">{{ T('View') }}</el-button>
+@@ -188,7 +187,6 @@
+   import { jsonToCsv, downBlob } from '@/utils/file'
+   import { useRepositories as useABRepositories } from '@/views/address_book/index'
+   import { useAppStore } from '@/store/app'
+-  import { connectByClient } from '@/utils/peer'
+   import { CopyDocument } from '@element-plus/icons'
+   import { handleClipboard } from '@/utils/clipboard'
+   import { batchCreateFromPeers } from '@/api/my/address_book'
 diff --git a/src/views/peer/index.vue b/src/views/peer/index.vue
-index fd232ac..bde0ae2 100644
+index fd232ac..d9cb677 100644
 --- a/src/views/peer/index.vue
 +++ b/src/views/peer/index.vue
 @@ -72,6 +72,7 @@
@@ -6778,7 +6859,7 @@ index fd232ac..bde0ae2 100644
              </template>
            </el-table-column>
            <el-table-column v-if="c.name==='cpu'" prop="cpu" label="CPU" align="center" width="100" show-overflow-tooltip/>
-@@ -100,11 +101,13 @@
+@@ -100,11 +101,12 @@
            <el-table-column v-if="c.name==='updated_at'" prop="updated_at" :label="T('UpdatedAt')" align="center" width="150"/>
          </template>
  
@@ -6788,7 +6869,6 @@ index fd232ac..bde0ae2 100644
 -            <el-button type="success" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
 -            <el-button v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
 -            <el-button type="primary" @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
-+            <el-button type="primary" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
 +            <el-button v-if="appStore.setting.appConfig.web_client" @click="openWebClient(row.id)">{{ T('WebClient') }}</el-button>
 +            <el-button v-if="blockSupported && !blockedSet.has(row.id)" type="danger" plain @click="toggleBlock(row.id, true)">{{ T('Block') }}</el-button>
 +            <el-button v-if="blockSupported && blockedSet.has(row.id)" type="success" plain @click="toggleBlock(row.id, false)">{{ T('Unblock') }}</el-button>
@@ -6796,15 +6876,16 @@ index fd232ac..bde0ae2 100644
              <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
              <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
            </template>
-@@ -241,6 +244,7 @@
+@@ -240,7 +242,7 @@
+   import { jsonToCsv, downBlob } from '@/utils/file'
    import { loadAllUsers } from '@/global'
    import { useAppStore } from '@/store/app'
-   import { connectByClient } from '@/utils/peer'
+-  import { connectByClient } from '@/utils/peer'
 +  import { listBlocked, blockId, unblockId } from '@/api/blocklist'
    import { ArrowDown, ArrowUp, CopyDocument, Setting } from '@element-plus/icons'
    import { handleClipboard } from '@/utils/clipboard'
    import { batchCreateFromPeers } from '@/api/address_book'
-@@ -319,6 +323,27 @@
+@@ -319,6 +321,27 @@
    onMounted(getList)
    onActivated(getList)
  
@@ -6834,10 +6915,10 @@ index fd232ac..bde0ae2 100644
    watch(() => listQuery.page_size, handlerQuery)
 diff --git a/src/views/sai/devices.vue b/src/views/sai/devices.vue
 new file mode 100644
-index 0000000..c0ea960
+index 0000000..aa38755
 --- /dev/null
 +++ b/src/views/sai/devices.vue
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,292 @@
 +<template>
 +  <div>
 +    <div class="page-head">
@@ -6850,9 +6931,6 @@ index 0000000..c0ea960
 +        </p>
 +      </div>
 +      <div class="head-actions">
-+        <el-select v-model="clientKey" style="width: 170px" @change="setPreferredClient">
-+          <el-option v-for="c in CLIENTS" :key="c.key" :label="c.label" :value="c.key"/>
-+        </el-select>
 +        <el-button :icon="Refresh" :loading="loading" @click="load">{{ T('Refresh') }}</el-button>
 +      </div>
 +    </div>
@@ -6986,12 +7064,10 @@ index 0000000..c0ea960
 +<script setup>
 +  import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 +  import { ElMessage, ElMessageBox } from 'element-plus'
-+  import { CircleCheck, CircleClose, CopyDocument, Delete, Edit, Link, Monitor, Notebook, Refresh, Search } from '@element-plus/icons'
++  import { CircleCheck, CircleClose, CopyDocument, Delete, Edit, Link, Notebook, Refresh, Search } from '@element-plus/icons'
 +  import { T } from '@/utils/i18n'
 +  import { addDevicesToBook } from '@/utils/addressBook'
 +  import { stamp } from '@/utils/time'
-+  import { CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
-+  import { connectByClient } from '@/utils/peer'
 +  import { handleClipboard } from '@/utils/clipboard'
 +  import { list as deviceGroups } from '@/api/device_group'
 +  import { blockDevices, deleteDevices, devices, saveDevices } from '@/api/sai'
@@ -7000,7 +7076,6 @@ index 0000000..c0ea960
 +
 +  const app = useAppStore()
 +  const webClient = computed(() => !!app.setting.appConfig?.web_client)
-+  const clientKey = ref(preferredClient().key)
 +
 +  const loading = ref(false)
 +  const rows = ref([])
@@ -7034,11 +7109,10 @@ index 0000000..c0ea960
 +
 +  const when = stamp
 +  const copy = (v, e) => handleClipboard(v, e || window.event)
-+  const connect = (id) => connectByClient(id, CLIENTS.find(c => c.key === clientKey.value)?.scheme)
 +  const openWeb = (id) => window.open(`${location.origin}/webclient/#/?id=${id}`, '_blank')
 +
 +  const actionsOf = (row) => [
-+    { label: T('Link'), icon: Monitor, type: 'primary', run: () => connect(row.id) },
++    { label: T('CopyId'), icon: CopyDocument, type: 'primary', run: () => copy(row.id) },
 +    webClient.value && { label: T('WebClient'), icon: Link, run: () => openWeb(row.id) },
 +    { label: T('AddToBook'), icon: Notebook, run: () => addDevicesToBook([row.id]) },
 +    { label: T('Edit'), icon: Edit, run: () => openEdit([row]) },
