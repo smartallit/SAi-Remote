@@ -1556,10 +1556,10 @@ index 0000000..ebf206e
 +}
 diff --git a/src/api/sai.js b/src/api/sai.js
 new file mode 100644
-index 0000000..570fc62
+index 0000000..69ea1be
 --- /dev/null
 +++ b/src/api/sai.js
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +import request from '@/utils/request'
 +
 +const get = (url, params) => request({ url, params })
@@ -1571,6 +1571,7 @@ index 0000000..570fc62
 +export const blockDevices = (ids, block) => post('/sai/devices/block', { ids, block })
 +export const revealPassword = (id, kind) => post('/sai/devices/reveal', { id, kind })
 +export const sessionLogs = (params) => get('/sai/logs', params)
++export const addToAddressBook = (ids) => post('/sai/devices/addressBook', { ids })
 +export const passwordViews = () => get('/sai/passwordViews')
 +export const enrollToken = () => get('/sai/enrollToken')
 +export const totpStatus = () => get('/sai/totp/status')
@@ -4369,6 +4370,22 @@ index 4f766d6..051093b 100644
 +  .el-pagination { flex-wrap: wrap; row-gap: 8px; justify-content: center !important; }
 +  .el-pagination .el-pagination__jump { display: none; }
 +}
+diff --git a/src/utils/addressBook.js b/src/utils/addressBook.js
+new file mode 100644
+index 0000000..bbaa68f
+--- /dev/null
++++ b/src/utils/addressBook.js
+@@ -0,0 +1,10 @@
++import { ElMessage } from 'element-plus'
++import { addToAddressBook } from '@/api/sai'
++import { T } from '@/utils/i18n'
++
++// Adds devices to the signed-in user's address book, filled in from what is already known.
++export const addDevicesToBook = async (ids) => {
++  const res = await addToAddressBook(ids).catch(() => false)
++  if (!res) return
++  ElMessage.success(`${T('BookAdded')} ${res.data.added}` + (res.data.existing ? ` · ${T('BookExisting')} ${res.data.existing}` : ''))
++}
 diff --git a/src/utils/brand.js b/src/utils/brand.js
 new file mode 100644
 index 0000000..f367f80
@@ -4427,7 +4444,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..a4babf6 100644
+index 386bb16..2584c74 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,10 +192,10 @@
@@ -4465,7 +4482,7 @@ index 386bb16..a4babf6 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
-@@ -531,5 +531,305 @@
+@@ -531,5 +531,314 @@
    },
    "Remark": {
      "One": "Remark"
@@ -4769,16 +4786,25 @@ index 386bb16..a4babf6 100644
 +  },
 +  "NoClientHint": {
 +    "One": "Install the program on this computer first (the Install button inside it), or use the web client button instead."
++  },
++  "AddToBook": {
++    "One": "Add to address book"
++  },
++  "BookAdded": {
++    "One": "Added"
++  },
++  "BookExisting": {
++    "One": "Already there"
    }
 -}
 +}
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..ae2d957
+index 0000000..f9aefe4
 --- /dev/null
 +++ b/src/utils/i18n/th.json
-@@ -0,0 +1,821 @@
+@@ -0,0 +1,830 @@
 +{
 +  "Login": {
 +    "One": "เข้าสู่ระบบ"
@@ -5598,6 +5624,15 @@ index 0000000..ae2d957
 +  },
 +  "NoClientHint": {
 +    "One": "คอมเครื่องนี้ต้องติดตั้งโปรแกรมก่อน (กดปุ่ม Install ในโปรแกรม) หรือใช้ปุ่มรูปลิงก์ \"รีโมทผ่านเว็บ\" แทน"
++  },
++  "AddToBook": {
++    "One": "เพิ่มเข้าสมุดที่อยู่"
++  },
++  "BookAdded": {
++    "One": "เพิ่มเข้าสมุดที่อยู่แล้ว"
++  },
++  "BookExisting": {
++    "One": "มีอยู่แล้ว"
 +  }
 +}
 \ No newline at end of file
@@ -5837,10 +5872,10 @@ index 0000000..800508b
 +</style>
 diff --git a/src/views/dashboard/index.vue b/src/views/dashboard/index.vue
 new file mode 100644
-index 0000000..4466021
+index 0000000..122a08b
 --- /dev/null
 +++ b/src/views/dashboard/index.vue
-@@ -0,0 +1,414 @@
+@@ -0,0 +1,418 @@
 +<template>
 +  <div class="dashboard">
 +    <div class="page-head">
@@ -5967,7 +6002,7 @@ index 0000000..4466021
 +            <template #default="{row}">{{ row.os || '-' }}</template>
 +          </el-table-column>
 +          <el-table-column prop="ip" :label="T('Ip')" min-width="120"/>
-+          <el-table-column :label="T('Actions')" width="140" align="center" :fixed="app.setting.isMobile ? false : 'right'">
++          <el-table-column :label="T('Actions')" width="180" align="center" :fixed="app.setting.isMobile ? false : 'right'">
 +            <template #default="{row}">
 +              <div class="actions">
 +                <el-tooltip :content="T('Link')" placement="top" :enterable="false">
@@ -5975,6 +6010,9 @@ index 0000000..4466021
 +                </el-tooltip>
 +                <el-tooltip v-if="webClient" :content="T('WebClient')" placement="top" :enterable="false">
 +                  <el-button circle size="small" :icon="LinkIcon" :aria-label="T('WebClient')" @click="openWeb(row.id)"/>
++                </el-tooltip>
++                <el-tooltip :content="T('AddToBook')" placement="top" :enterable="false">
++                  <el-button circle size="small" :icon="Notebook" :aria-label="T('AddToBook')" @click="addDevicesToBook([row.id])"/>
 +                </el-tooltip>
 +                <el-tooltip v-if="blockSupported && !isBlocked(row.id)" :content="T('Block')" placement="top" :enterable="false">
 +                  <el-button circle size="small" type="warning" plain :icon="CircleClose" :aria-label="T('Block')" @click="doBlock(row.id)"/>
@@ -6010,8 +6048,9 @@ index 0000000..4466021
 +<script setup>
 +  import { ref, computed, onMounted, onBeforeUnmount, onActivated, onDeactivated } from 'vue'
 +  import { ElMessage, ElMessageBox } from 'element-plus'
-+  import { Refresh, Search, Monitor, Connection, VideoCamera, DataLine, CircleClose, Link as LinkIcon } from '@element-plus/icons'
++  import { Refresh, Search, Monitor, Connection, VideoCamera, DataLine, CircleClose, Link as LinkIcon, Notebook } from '@element-plus/icons'
 +  import { T } from '@/utils/i18n'
++  import { addDevicesToBook } from '@/utils/addressBook'
 +  import { stamp } from '@/utils/time'
 +  import { BRAND, CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
 +  import { connectByClient } from '@/utils/peer'
@@ -6795,10 +6834,10 @@ index fd232ac..bde0ae2 100644
    watch(() => listQuery.page_size, handlerQuery)
 diff --git a/src/views/sai/devices.vue b/src/views/sai/devices.vue
 new file mode 100644
-index 0000000..2c131ea
+index 0000000..c0ea960
 --- /dev/null
 +++ b/src/views/sai/devices.vue
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,299 @@
 +<template>
 +  <div>
 +    <div class="page-head">
@@ -6841,6 +6880,7 @@ index 0000000..2c131ea
 +      <div class="bulk">
 +        <el-button type="primary" @click="openAdd">{{ T('Add') }}</el-button>
 +        <el-button :disabled="!selected.length" @click="openEdit(selected)">{{ T('Edit') }} ({{ selected.length }})</el-button>
++        <el-button :icon="Notebook" :disabled="!selected.length" @click="addDevicesToBook(selectedIds)">{{ T('AddToBook') }}</el-button>
 +        <el-button type="danger" plain :disabled="!selected.length || !canBlock" @click="block(selectedIds, true)">{{ T('Block') }}</el-button>
 +        <el-button type="success" plain :disabled="!selected.length || !canBlock" @click="block(selectedIds, false)">{{ T('Unblock') }}</el-button>
 +        <el-button type="danger" :disabled="!selected.length" @click="remove(selectedIds)">{{ T('Delete') }}</el-button>
@@ -6892,7 +6932,7 @@ index 0000000..2c131ea
 +        <el-table-column :label="T('LastConnected')" min-width="130">
 +          <template #default="{row}">{{ when(row.last_connected) }}</template>
 +        </el-table-column>
-+        <el-table-column :label="T('Actions')" :width="app.setting.isMobile ? 190 : 230" :fixed="app.setting.isMobile ? false : 'right'" align="center">
++        <el-table-column :label="T('Actions')" :width="app.setting.isMobile ? 220 : 270" :fixed="app.setting.isMobile ? false : 'right'" align="center">
 +          <template #default="{row}">
 +            <div class="actions">
 +              <el-tooltip v-for="a in actionsOf(row)" :key="a.label" :content="a.label" placement="top" :enterable="false">
@@ -6946,8 +6986,9 @@ index 0000000..2c131ea
 +<script setup>
 +  import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 +  import { ElMessage, ElMessageBox } from 'element-plus'
-+  import { CircleCheck, CircleClose, CopyDocument, Delete, Edit, Link, Monitor, Refresh, Search } from '@element-plus/icons'
++  import { CircleCheck, CircleClose, CopyDocument, Delete, Edit, Link, Monitor, Notebook, Refresh, Search } from '@element-plus/icons'
 +  import { T } from '@/utils/i18n'
++  import { addDevicesToBook } from '@/utils/addressBook'
 +  import { stamp } from '@/utils/time'
 +  import { CLIENTS, preferredClient, setPreferredClient } from '@/utils/brand'
 +  import { connectByClient } from '@/utils/peer'
@@ -6999,6 +7040,7 @@ index 0000000..2c131ea
 +  const actionsOf = (row) => [
 +    { label: T('Link'), icon: Monitor, type: 'primary', run: () => connect(row.id) },
 +    webClient.value && { label: T('WebClient'), icon: Link, run: () => openWeb(row.id) },
++    { label: T('AddToBook'), icon: Notebook, run: () => addDevicesToBook([row.id]) },
 +    { label: T('Edit'), icon: Edit, run: () => openEdit([row]) },
 +    canBlock.value && {
 +      label: row.blocked ? T('Unblock') : T('Block'),

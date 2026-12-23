@@ -416,6 +416,52 @@ index 0000000..8f95e48
 +	c.Header("Cache-Control", "no-store")
 +	response.Success(c, gin.H{"token": t})
 +}
+diff --git a/http/controller/admin/saiBook.go b/http/controller/admin/saiBook.go
+new file mode 100644
+index 0000000..62440ff
+--- /dev/null
++++ b/http/controller/admin/saiBook.go
+@@ -0,0 +1,40 @@
++package admin
++
++import (
++	"github.com/gin-gonic/gin"
++	"github.com/lejianwen/rustdesk-api/v2/http/response"
++	"github.com/lejianwen/rustdesk-api/v2/service"
++)
++
++// AddToAddressBook copies devices into the signed-in user's own address book.
++func (s *Sai) AddToAddressBook(c *gin.Context) {
++	ids := s.bindIds(c)
++	if ids == nil {
++		return
++	}
++	user := service.AllService.UserService.CurUser(c)
++	devices, _ := service.SaiDevices(map[string]bool{})
++	byId := map[string]*service.SaiRow{}
++	for _, d := range devices {
++		byId[d.Id] = d
++	}
++	added, existing := 0, 0
++	for _, id := range ids {
++		d := byId[id]
++		if d == nil {
++			continue
++		}
++		if service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(user.Id, id, 0).RowId > 0 {
++			existing++
++			continue
++		}
++		ab := service.SaiAddressBookEntry(d)
++		ab.UserId = user.Id
++		if err := service.AllService.AddressBookService.Create(ab); err != nil {
++			response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
++			return
++		}
++		added++
++	}
++	response.Success(c, gin.H{"added": added, "existing": existing})
++}
 diff --git a/http/controller/admin/saiLog.go b/http/controller/admin/saiLog.go
 new file mode 100644
 index 0000000..04c8193
@@ -795,10 +841,10 @@ index 0b51181..7ef984d 100644
 +	Conns []int64 `json:"conns"`
  }
 diff --git a/http/router/admin.go b/http/router/admin.go
-index 2cd01de..8c1d94a 100644
+index 2cd01de..853711f 100644
 --- a/http/router/admin.go
 +++ b/http/router/admin.go
-@@ -49,11 +49,33 @@ func Init(g *gin.Engine) {
+@@ -49,11 +49,34 @@ func Init(g *gin.Engine) {
  	MyBind(adg)
  
  	RustdeskCmdBind(adg)
@@ -818,6 +864,7 @@ index 2cd01de..8c1d94a 100644
 +	rg := adg.Group("/sai")
 +	rg.Use(middleware.AdminPrivilege())
 +	rg.GET("/logs", cont.Logs)
++	rg.POST("/devices/addressBook", cont.AddToAddressBook)
 +	rg.GET("/devices", cont.Devices)
 +	rg.POST("/devices/save", cont.Save)
 +	rg.POST("/devices/delete", cont.Delete)
@@ -4502,6 +4549,31 @@ index 70b110a..83b946a 100644
  	return
  }
  
+diff --git a/service/saiBook.go b/service/saiBook.go
+new file mode 100644
+index 0000000..e923651
+--- /dev/null
++++ b/service/saiBook.go
+@@ -0,0 +1,19 @@
++package service
++
++import "github.com/lejianwen/rustdesk-api/v2/model"
++
++// SaiAddressBookEntry names the entry after the owner when one was typed in.
++func SaiAddressBookEntry(d *SaiRow) *model.AddressBook {
++	alias := d.Owner
++	if alias == "" {
++		alias = d.Alias
++	}
++	return &model.AddressBook{
++		Id:       d.Id,
++		Alias:    alias,
++		Hostname: d.Hostname,
++		Username: d.Username,
++		Platform: AllService.AddressBookService.PlatformFromOs(d.Os),
++		Tags:     []byte("[]"),
++	}
++}
 diff --git a/service/saiCrypto.go b/service/saiCrypto.go
 new file mode 100644
 index 0000000..0e35222
