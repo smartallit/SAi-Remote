@@ -18,6 +18,8 @@ api)
   cp -r "$HERE/resources/"* "$DEST/resources/"
   [ -f "$DEST/conf/config.yaml" ] || cp "$HERE/conf/config.yaml" "$DEST/conf/config.yaml"
   mkdir -p "$DEST/conf/admin"; cp -rn "$HERE/conf/admin/." "$DEST/conf/admin/" 2>/dev/null || true
+  # replace the upstream welcome text; a customised one is left alone
+  if grep -qs "RustDesk API" "$DEST/conf/admin/hello.html"; then cp "$HERE/conf/admin/hello.html" "$DEST/conf/admin/hello.html"; fi
   chmod 700 "$DEST/data"; chmod 600 "$DEST/conf/config.yaml"
   # only the local reverse proxy may set the client address
   sed -i 's/^\(\s*trust-proxy:\) ""/\1 "127.0.0.1"/' "$DEST/conf/config.yaml"

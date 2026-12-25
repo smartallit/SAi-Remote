@@ -4388,10 +4388,10 @@ index 0000000..bbaa68f
 +}
 diff --git a/src/utils/brand.js b/src/utils/brand.js
 new file mode 100644
-index 0000000..f367f80
+index 0000000..83cfb93
 --- /dev/null
 +++ b/src/utils/brand.js
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,9 @@
 +// SAiDesk-Remote Support branding
 +export const BRAND = {
 +  product: 'SAiDesk-Remote Support',
@@ -4400,23 +4400,6 @@ index 0000000..f367f80
 +  companyEn: 'Smart All Integration Technology Co., Ltd.',
 +  website: 'https://www.smartallit.com',
 +  primary: '#E5182A',
-+}
-+
-+// Desktop clients registered on Windows/macOS/Linux. The URI scheme is the
-+// lower-cased app name of each branded build.
-+export const CLIENTS = [
-+  { key: 'saidesk-remote', label: 'SAiDesk-Remote', scheme: 'saidesk-remote' },
-+  { key: 'sm-support', label: 'SM-Support', scheme: 'sm-support' },
-+  { key: 'rustdesk', label: 'RustDesk', scheme: 'rustdesk' },
-+]
-+
-+export function preferredClient () {
-+  const k = localStorage.getItem('preferred-client')
-+  return CLIENTS.find(c => c.key === k) || CLIENTS[0]
-+}
-+
-+export function setPreferredClient (key) {
-+  localStorage.setItem('preferred-client', key)
 +}
 diff --git a/src/utils/i18n.js b/src/utils/i18n.js
 index 5c6878b..e1d468b 100644
@@ -4444,7 +4427,7 @@ index 5c6878b..e1d468b 100644
      return key
    }
 diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
-index 386bb16..3e017d3 100644
+index 386bb16..51ba278 100644
 --- a/src/utils/i18n/en.json
 +++ b/src/utils/i18n/en.json
 @@ -192,10 +192,10 @@
@@ -4482,6 +4465,15 @@ index 386bb16..3e017d3 100644
    },
    "CopySuccess": {
      "One": "Copy Success"
+@@ -494,7 +494,7 @@
+     "One": "Not Available"
+   },
+   "ServerCmdTips": {
+-    "One": "This feature is experimental. Please ensure that the API and hbbs and hbbr are on the same loopback address. For more information, please refer to the {wiki}"
++    "One": "This feature is experimental. The API, hbbs and hbbr must be on the same loopback address."
+   },
+   "Refresh": {
+     "One": "Refresh"
 @@ -531,5 +531,317 @@
    },
    "Remark": {
@@ -4804,7 +4796,7 @@ index 386bb16..3e017d3 100644
 \ No newline at end of file
 diff --git a/src/utils/i18n/th.json b/src/utils/i18n/th.json
 new file mode 100644
-index 0000000..5ff9e11
+index 0000000..60d2d5d
 --- /dev/null
 +++ b/src/utils/i18n/th.json
 @@ -0,0 +1,833 @@
@@ -5290,7 +5282,7 @@ index 0000000..5ff9e11
 +    "One": "ใช้งานไม่ได้"
 +  },
 +  "ServerCmdTips": {
-+    "One": "ฟีเจอร์ทดลอง: API, hbbs และ hbbr ต้องอยู่บน loopback เดียวกัน ดูเพิ่มเติมที่ {wiki}"
++    "One": "ฟีเจอร์ทดลอง: API, hbbs และ hbbr ต้องอยู่บน loopback เดียวกัน"
 +  },
 +  "Refresh": {
 +    "One": "รีเฟรช"
@@ -5643,41 +5635,20 @@ index 0000000..5ff9e11
 +}
 \ No newline at end of file
 diff --git a/src/utils/peer.js b/src/utils/peer.js
-index d7d6198..d326f8d 100644
+deleted file mode 100644
+index d7d6198..0000000
 --- a/src/utils/peer.js
-+++ b/src/utils/peer.js
-@@ -1,9 +1,26 @@
++++ /dev/null
+@@ -1,9 +0,0 @@
 -export const connectByClient = (id) => {
 -  //不新开窗口打开url protocol ,格式是 rustdesk://<id>
 -  // window.open(`rustdesk://${row.id}`)
 -  let a = document.createElement('a')
 -  a.href = `rustdesk://${id}`
-+import { T } from '@/utils/i18n'
-+import { ElNotification } from 'element-plus'
-+import { preferredClient } from '@/utils/brand'
-+
-+// Open the installed desktop client at <scheme>://<id> without leaving the page.
-+export const connectByClient = (id, scheme) => {
-+  const s = scheme || preferredClient().scheme
-+  const a = document.createElement('a')
-+  a.href = `${s}://${id}`
-   a.target = '_self'
-   a.click()
-+  hintIfNothingOpened()
-+}
- 
-+// A scheme with no installed handler fails silently, so say what to do
-+// unless the window loses focus to the program.
-+let hintTimer = null
-+const hintIfNothingOpened = () => {
-+  clearTimeout(hintTimer)
-+  const opened = () => clearTimeout(hintTimer)
-+  window.addEventListener('blur', opened, { once: true })
-+  hintTimer = setTimeout(() => {
-+    window.removeEventListener('blur', opened)
-+    ElNotification({ type: 'info', title: T('NoClientTitle'), message: T('NoClientHint'), duration: 12000 })
-+  }, 2500)
- }
+-  a.target = '_self'
+-  a.click()
+-
+-}
 diff --git a/src/utils/request.js b/src/utils/request.js
 index 01aa639..f107ecc 100644
 --- a/src/utils/request.js
@@ -6848,7 +6819,7 @@ index e5298bf..f84ea13 100644
    import { handleClipboard } from '@/utils/clipboard'
    import { batchCreateFromPeers } from '@/api/my/address_book'
 diff --git a/src/views/peer/index.vue b/src/views/peer/index.vue
-index fd232ac..d9cb677 100644
+index fd232ac..981b951 100644
 --- a/src/views/peer/index.vue
 +++ b/src/views/peer/index.vue
 @@ -72,6 +72,7 @@
@@ -6913,6 +6884,57 @@ index fd232ac..d9cb677 100644
    watch(() => listQuery.page, getList)
  
    watch(() => listQuery.page_size, handlerQuery)
+@@ -447,7 +470,7 @@
+     return false
+   }
+   const toImport = () => {
+-    ElMessage.warning('暂未实现')
++    ElMessage.warning('ยังไม่รองรับ')
+   }
+ 
+   const ABFormVisible = ref(false)
+diff --git a/src/views/rustdesk/blacklist.vue b/src/views/rustdesk/blacklist.vue
+index 38bc2ac..25b55e9 100644
+--- a/src/views/rustdesk/blacklist.vue
++++ b/src/views/rustdesk/blacklist.vue
+@@ -19,8 +19,8 @@
+       <el-form label-width="100px">
+         <el-form-item label="IP">
+           <el-input v-model="form.form_input"></el-input>
+-          <div>多个IP以 | 分割</div>
+-          <div v-if="form.form_type==='delete'">, 全部填 <strong>all</strong></div>
++          <div>คั่นหลาย IP ด้วย |</div>
++          <div v-if="form.form_type==='delete'">ลบทั้งหมดให้ใส่ <strong>all</strong></div>
+         </el-form-item>
+         <el-form-item>
+           <el-button @click="form.form_visible=false">{{ T('Cancel') }}</el-button>
+diff --git a/src/views/rustdesk/blocklist.vue b/src/views/rustdesk/blocklist.vue
+index 0c002cf..5e9f923 100644
+--- a/src/views/rustdesk/blocklist.vue
++++ b/src/views/rustdesk/blocklist.vue
+@@ -19,8 +19,8 @@
+       <el-form label-width="100px">
+         <el-form-item label="IP">
+           <el-input v-model="form.form_input"></el-input>
+-          <div>多个IP以 | 分割</div>
+-          <div v-if="form.form_type==='delete'">, 全部填 <strong>all</strong></div>
++          <div>คั่นหลาย IP ด้วย |</div>
++          <div v-if="form.form_type==='delete'">ลบทั้งหมดให้ใส่ <strong>all</strong></div>
+         </el-form-item>
+         <el-form-item>
+           <el-button @click="form.form_visible=false">{{ T('Cancel') }}</el-button>
+diff --git a/src/views/rustdesk/control.vue b/src/views/rustdesk/control.vue
+index 0df9ea1..e574741 100644
+--- a/src/views/rustdesk/control.vue
++++ b/src/views/rustdesk/control.vue
+@@ -1,6 +1,6 @@
+ <template>
+   <div>
+-    <h4 v-html="T('ServerCmdTips', {wiki: '<a target=\'_blank\' href=\'https://github.com/lejianwen/rustdesk-api/wiki/Rustdesk-Command\'>WIKI</a>'})"></h4>
++    <h4 v-html="T('ServerCmdTips', {wiki: ''})"></h4>
+     <h5>
+       <span>ID {{ T('Status') }}: </span>
+       <el-tag v-if="canSendIdServerCmd" type="success">{{ T('Available') }}</el-tag>
 diff --git a/src/views/sai/devices.vue b/src/views/sai/devices.vue
 new file mode 100644
 index 0000000..aa38755
@@ -7595,3 +7617,16 @@ index 0000000..0dfcee7
 +  .sub { font-size: 13px; color: #6B7280; }
 +  .recovery pre { line-height: 1.8; }
 +</style>
+diff --git a/src/views/tag/index.js b/src/views/tag/index.js
+index 5368389..7f5b362 100644
+--- a/src/views/tag/index.js
++++ b/src/views/tag/index.js
+@@ -138,7 +138,7 @@ export function useRepositories (api_type = 'my') {
+   const submit = async () => {
+     console.log(formData)
+     if (!formData.color) {
+-      ElMessage.error('请选择颜色')
++      ElMessage.error('กรุณาเลือกสี')
+       return
+     }
+     const api = formData.id ? apis[api_type].update : apis[api_type].create
